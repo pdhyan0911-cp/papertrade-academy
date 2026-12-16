@@ -1,0 +1,34 @@
+import { timingSafeEqual } from "node:crypto";
+import { fail, json } from "@/lib/api";
+import { checkAlerts } from "@/lib/engine/alerts";
+import { processOpenOrders, squareOffMarginPositions } from "@/lib/engine/engine";
+import { liveCtx } from "@/lib/engine/port";
+
+function authorised(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || secret.length < 16) return false;
+  const header = request.headers.get("authorization") ?? "";
+  const given = Buffer.from(header.startsWith("Bearer ") ? header.slice(7) : "");
+  const want = Buffer.from(secret);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+/**
+ * Called every few minutes by the scheduler (a GitHub Actions workflow). It fills pending
+ * orders that triggered while nobody was online and squares off leveraged equity positions
+ * shortly before the close, and checks price alerts. Guarded by CRON_SECRET.
+ */
+export async function GET(request: Request) {
+  if (!process.env.CRON_SECRET) return fail(503, "The scheduler is not configured on this server.");
+  if (!authorised(request)) return fail(401, "Unauthorised.");
+  try {
+    const ctx = await liveCtx();
+    const orders = await processOpenOrders(ctx);
+    const squareOff = await squareOffMarginPositions(ctx);
+    const alerts = await checkAlerts(ctx);
+    return json({ ok: true, orders, squareOff, alerts, at: new Date().toISOString() });
+  } catch (err) {
+    console.error("cron failed", err);
+    return fail(500, "Processing failed.");
+  }
+}

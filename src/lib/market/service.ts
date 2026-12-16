@@ -1,0 +1,310 @@
+import { getInstrument } from "./instruments";
+import { delayMinutes, marketStatus } from "./hours";
+import { demoProvider } from "./providers/demo";
+import { krakenProvider } from "./providers/kraken";
+import { yahooProvider } from "./providers/yahoo";
+import type { Provider } from "./providers/types";
+import {
+  INTERVAL_SECONDS,
+  type Candle,
+  type DataSource,
+  type Instrument,
+  type Interval,
+  type Quote,
+  type QuoteCurrency,
+} from "./types";
+
+/**
+ * MARKET_DATA_MODE:
+ *   auto (default)  real feeds first, labelled demo data if a feed fails
+ *   real            real feeds only, errors surface
+ *   demo            always demo data (offline development)
+ */
+type Mode = "auto" | "demo" | "real";
+function mode(): Mode {
+  const m = process.env.MARKET_DATA_MODE;
+  return m === "demo" || m === "real" ? m : "auto";
+}
+
+export function dataMode(): Mode {
+  return mode();
+}
+
+type Entry<T> = { value: T; expires: number };
+type State = {
+  cache: Map<string, Entry<unknown>>;
+  inflight: Map<string, Promise<unknown>>;
+  breaker: Map<string, { fails: number; until: number }>;
+};
+const g = globalThis as unknown as { __ptMarket?: State };
+const state: State = (g.__ptMarket ??= { cache: new Map(), inflight: new Map(), breaker: new Map() });
+
+/** Shared cache with in-flight de-duplication. Serves stale data if a refresh fails. */
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = state.cache.get(key) as Entry<T> | undefined;
+  if (hit && hit.expires > now) return hit.value;
+  const running = state.inflight.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  const p = load()
+    .then((value) => {
+      state.cache.set(key, { value, expires: Date.now() + ttlMs });
+      if (state.cache.size > 3000) {
+        const t = Date.now() - 600_000;
+        for (const [k, e] of state.cache) if (e.expires < t) state.cache.delete(k);
+      }
+      return value;
+    })
+    .catch((err) => {
+      if (hit) return hit.value;
+      throw err;
+    })
+    .finally(() => {
+      state.inflight.delete(key);
+    });
+  state.inflight.set(key, p);
+  return p;
+}
+
+function breakerOpen(name: string): boolean {
+  const b = state.breaker.get(name);
+  return !!b && b.until > Date.now();
+}
+function recordFail(name: string) {
+  const b = state.breaker.get(name) ?? { fails: 0, until: 0 };
+  b.fails += 1;
+  if (b.fails >= 4) {
+    b.until = Date.now() + 60_000;
+    b.fails = 0;
+  }
+  state.breaker.set(name, b);
+}
+function recordOk(name: string) {
+  state.breaker.delete(name);
+}
+
+async function withProviders<T>(
+  inst: Instrument,
+  run: (p: Provider) => Promise<T>,
+): Promise<{ value: T; source: DataSource }> {
+  const chain: Provider[] = [];
+  if (mode() !== "demo") {
+    if (krakenProvider.supports(inst)) chain.push(krakenProvider);
+    else if (yahooProvider.supports(inst)) chain.push(yahooProvider);
+  }
+  if (mode() !== "real") chain.push(demoProvider);
+
+  let lastErr: unknown = new Error("No market data provider available");
+  for (const p of chain) {
+    const isReal = p.name !== "demo";
+    if (isReal && breakerOpen(p.name)) {
+      lastErr = new Error(`${p.name} is paused after repeated failures`);
+      continue;
+    }
+    try {
+      const value = await run(p);
+      if (isReal) recordOk(p.name);
+      return { value, source: p.name };
+    } catch (err) {
+      lastErr = err;
+      if (isReal) recordFail(p.name);
+    }
+  }
+  throw lastErr;
+}
+
+type SnapshotData = { minuteCandles: Candle[]; prevClose: number; source: DataSource };
+
+function nowSec(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+async function getSnapshot(inst: Instrument): Promise<SnapshotData> {
+  const ttl = inst.class === "crypto" ? 20_000 : 60_000;
+  return cached(`snap|${inst.symbol}`, ttl, async () => {
+    const cutoff = nowSec() - delayMinutes(inst) * 60;
+    const { value, source } = await withProviders(inst, (p) => p.snapshot(inst, cutoff));
+    return { ...value, source };
+  });
+}
+
+function buildQuote(inst: Instrument, snap: SnapshotData): Quote {
+  const now = nowSec();
+  const delay = delayMinutes(inst);
+  const cutoff = now - delay * 60;
+  // Only complete one-minute candles at or before the delayed time are visible.
+  const visible = snap.minuteCandles.filter((c) => c.time + 60 <= cutoff);
+  const status = marketStatus(inst, new Date(now * 1000));
+
+  if (visible.length === 0) {
+    const p = snap.prevClose;
+    return {
+      symbol: inst.symbol,
+      price: p,
+      prevClose: snap.prevClose,
+      change: 0,
+      changePct: 0,
+      dayHigh: p,
+      dayLow: p,
+      dayOpen: p,
+      volume: 0,
+      asOf: cutoff,
+      delayMin: delay,
+      source: snap.source,
+      currency: inst.quoteCurrency,
+      marketOpen: status.open,
+    };
+  }
+
+  const last = visible[visible.length - 1];
+  let high = -Infinity;
+  let low = Infinity;
+  let volume = 0;
+  for (const c of visible) {
+    if (c.high > high) high = c.high;
+    if (c.low < low) low = c.low;
+    volume += c.volume;
+  }
+  const price = last.close;
+  const change = price - snap.prevClose;
+  return {
+    symbol: inst.symbol,
+    price,
+    prevClose: snap.prevClose,
+    change,
+    changePct: snap.prevClose ? (change / snap.prevClose) * 100 : 0,
+    dayHigh: high,
+    dayLow: low,
+    dayOpen: visible[0].open,
+    volume,
+    asOf: last.time + 60,
+    delayMin: delay,
+    source: snap.source,
+    currency: inst.quoteCurrency,
+    marketOpen: status.open,
+  };
+}
+
+export async function getQuote(symbol: string): Promise<Quote> {
+  const inst = getInstrument(symbol);
+  if (!inst) throw new Error(`Unknown instrument: ${symbol}`);
+  const snap = await getSnapshot(inst);
+  return buildQuote(inst, snap);
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/** Quotes for many symbols. A failing symbol is left out instead of failing the batch. */
+export async function getQuotes(symbols: string[]): Promise<Record<string, Quote>> {
+  const unique = [...new Set(symbols)].filter((s) => getInstrument(s));
+  const results = await mapLimit(unique, 6, async (s) => {
+    try {
+      return await getQuote(s);
+    } catch {
+      return null;
+    }
+  });
+  const out: Record<string, Quote> = {};
+  for (const q of results) if (q) out[q.symbol] = q;
+  return out;
+}
+
+export interface CandleResult {
+  candles: Candle[];
+  source: DataSource;
+  delayMin: number;
+  asOf: number;
+}
+
+export async function getCandles(symbol: string, interval: Interval, limit = 300): Promise<CandleResult> {
+  const inst = getInstrument(symbol);
+  if (!inst) throw new Error(`Unknown instrument: ${symbol}`);
+  const delay = delayMinutes(inst);
+  const ttl = interval === "1m" ? 30_000 : interval === "1d" || interval === "1w" ? 300_000 : 120_000;
+
+  const raw = await cached(`c|${symbol}|${interval}`, ttl, async () => {
+    const cutoff = nowSec() - delay * 60;
+    const { value, source } = await withProviders(inst, (p) => p.candles(inst, interval, 700, cutoff));
+    return { candles: value, source };
+  });
+
+  const quote = await getQuote(symbol);
+  const cutoff = nowSec() - delay * 60;
+  const step = INTERVAL_SECONDS[interval];
+  const visible = raw.candles.filter((c) => c.time <= cutoff).map((c) => ({ ...c }));
+
+  // The candle still forming at the delayed time must not reveal newer prices.
+  const last = visible[visible.length - 1];
+  if (last && last.time + step > cutoff) {
+    const p = quote.price;
+    if (interval === "1d") {
+      if (Math.floor(last.time / 86400) === Math.floor(quote.asOf / 86400)) {
+        last.open = quote.dayOpen;
+        last.high = quote.dayHigh;
+        last.low = quote.dayLow;
+        last.close = p;
+      }
+    } else if (interval === "1w") {
+      last.high = Math.max(last.open, p, quote.dayHigh);
+      last.low = Math.min(last.open, p, quote.dayLow);
+      last.close = p;
+    } else {
+      last.close = p;
+      last.high = Math.max(last.open, p);
+      last.low = Math.min(last.open, p);
+    }
+  }
+
+  return {
+    candles: visible.slice(-limit),
+    source: raw.source,
+    delayMin: delay,
+    asOf: quote.asOf,
+  };
+}
+
+/** Complete one-minute candles visible at the delayed time, for order matching. */
+export async function getVisibleMinuteCandles(symbol: string): Promise<Candle[]> {
+  const inst = getInstrument(symbol);
+  if (!inst) throw new Error(`Unknown instrument: ${symbol}`);
+  const snap = await getSnapshot(inst);
+  const cutoff = nowSec() - delayMinutes(inst) * 60;
+  return snap.minuteCandles.filter((c) => c.time + 60 <= cutoff);
+}
+
+/** USD value of one unit of each quote currency. Falls back to fixed rates if feeds fail. */
+export type FxRates = Record<QuoteCurrency, number>;
+
+export async function getFxRates(): Promise<FxRates> {
+  return cached("fx", 300_000, async () => {
+    const out: FxRates = { USD: 1, INR: 1 / 89, JPY: 1 / 155, CAD: 1 / 1.39, CHF: 1 / 0.8 };
+    const pairs: Array<[QuoteCurrency, string]> = [
+      ["INR", "FX:USDINR"],
+      ["JPY", "FX:USDJPY"],
+      ["CAD", "FX:USDCAD"],
+      ["CHF", "FX:USDCHF"],
+    ];
+    await Promise.all(
+      pairs.map(async ([ccy, sym]) => {
+        try {
+          const q = await getQuote(sym);
+          if (q.price > 0) out[ccy] = 1 / q.price;
+        } catch {
+          /* keep the fallback rate */
+        }
+      }),
+    );
+    return out;
+  });
+}

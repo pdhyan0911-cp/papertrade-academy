@@ -1,26 +1,165 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  PaperTrade design tokens.
+  Dark is the default (navy slate). Light is a cool graph-paper white, not cream.
+  Green/red are market colours only; arrows and +/- signs always back them up.
+  Amber is the single brand accent and only marks "paper money".
+*/
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1623;
+  --panel: #151e2e;
+  --raised: #1c2740;
+  --line: #26324a;
+  --grid: rgba(147, 163, 191, 0.08);
+  --text: #e8eef8;
+  --muted: #93a3bf;
+  --faint: #66779a;
+  --accent: #5aa9ff;
+  --accent-ink: #06182e;
+  --amber: #ffb224;
+  --amber-ink: #2b1b00;
+  --up: #2fc48d;
+  --down: #f2606c;
+  --up-bg: rgba(47, 196, 141, 0.14);
+  --down-bg: rgba(242, 96, 108, 0.14);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f5fa;
+  --panel: #ffffff;
+  --raised: #eaf0f8;
+  --line: #d3dcea;
+  --grid: rgba(15, 27, 45, 0.06);
+  --text: #0f1b2d;
+  --muted: #51627d;
+  --faint: #8494ad;
+  --accent: #1763d1;
+  --accent-ink: #ffffff;
+  --amber: #b86e00;
+  --amber-ink: #fff7e6;
+  --up: #0b8a5c;
+  --down: #cf2f3d;
+  --up-bg: rgba(11, 138, 92, 0.1);
+  --down-bg: rgba(207, 47, 61, 0.09);
+  --shadow: 0 10px 30px rgba(15, 27, 45, 0.1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-amber: var(--amber);
+  --color-amber-ink: var(--amber-ink);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-up-bg: var(--up-bg);
+  --color-down-bg: var(--down-bg);
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--bg);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Numbers line up in columns everywhere. */
+.num,
+table,
+input[inputmode="decimal"],
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Graph paper: the one decorative idea, used behind charts and the hero. */
+.paper-grid {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* Thin scrollbars so dense tables do not look heavy. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* Perforated edge for the paper trade slip. */
+.slip-edge {
+  --notch: 6px;
+  mask-image: radial-gradient(circle at var(--notch) 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-size: 16px 100%;
+  mask-repeat: repeat-x;
+  mask-position: 0 100%;
+}
+
+@keyframes slip-in {
+  from {
+    transform: translateY(-14px) rotate(-1.5deg);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) rotate(-1.5deg);
+    opacity: 1;
+  }
+}
+
+.slip-enter {
+  animation: slip-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes flash-up {
+  from { background: var(--up-bg); }
+  to { background: transparent; }
+}
+@keyframes flash-down {
+  from { background: var(--down-bg); }
+  to { background: transparent; }
+}
+.flash-up { animation: flash-up 0.9s ease-out; }
+.flash-down { animation: flash-down 0.9s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

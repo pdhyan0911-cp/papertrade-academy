@@ -1,0 +1,55 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ProsePage } from "@/components/site/prose";
+import { pageMeta } from "@/lib/seo";
+
+export const metadata: Metadata = pageMeta({
+  title: "About PaperTrade Academy",
+  description: "What PaperTrade Academy is, how it works, where its prices come from and what it does not do.",
+  path: "/about",
+});
+
+export default function AboutPage() {
+  return (
+    <ProsePage
+      title="About PaperTrade Academy"
+      lead="A free place to practice trading and learn how markets work, using virtual money. It started as a learning project and it is built for complete beginners."
+    >
+      <h2>What it is</h2>
+      <p>
+        PaperTrade Academy has two parts. The <Link href="/learn">course</Link> teaches trading from zero to advanced in plain language. The terminal lets you put
+        that into practice with a virtual wallet of ₹10,00,000 or $100,000, on real market prices that are delayed. You choose the currency once, when you sign up.
+      </p>
+      <p>The aim is simple: make your first mistakes where they cost nothing, and find out early how hard consistent trading is.</p>
+
+      <h2>What it is not</h2>
+      <ul>
+        <li>It is not a broker. You cannot deposit, withdraw or trade real money here, and nothing here connects to a real exchange.</li>
+        <li>It does not give investment advice, tips or signals. The lessons explain how things work. They do not tell you what to buy or sell.</li>
+        <li>It does not offer prizes or cash rewards.</li>
+      </ul>
+
+      <h2>Where the prices come from</h2>
+      <p>
+        Prices are fetched from public market data sources and shown with a delay: 2 minutes for crypto and 15 minutes for everything else. Crypto prices come from
+        Kraken and most other prices from Yahoo Finance. If a source is unavailable, the terminal switches to demo data, which is generated and does not follow the
+        real market. It is always labelled &ldquo;Demo data&rdquo; on screen.
+      </p>
+
+      <h2>Known limits</h2>
+      <p>This is a learning tool, not a copy of a professional trading platform. Please know where it differs from the real thing:</p>
+      <ul>
+        <li>Orders fill in full at the delayed price plus a modelled slippage. Real markets can fill partly, later or not at all.</li>
+        <li>Market holidays, dividends, stock splits, circuit limits and order-book depth are not modelled yet.</li>
+        <li>Fees and taxes are estimates of typical rates, not the figures from any broker.</li>
+        <li>Chart layouts, drawings and your course progress are saved in your browser only, so they do not follow you to another device.</li>
+        <li>The menus are available in English and Hindi. The lessons are in English.</li>
+      </ul>
+
+      <h2>Read the fine print</h2>
+      <p>
+        Please read the <Link href="/risk-disclosure">risk disclosure</Link>, the <Link href="/terms">terms of use</Link> and the <Link href="/privacy">privacy policy</Link>.
+      </p>
+    </ProsePage>
+  );
+}
