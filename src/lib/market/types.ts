@@ -9,7 +9,7 @@ export type Exchange =
   | "COMEX"
   | "INDEX-IN"
   | "INDEX-US";
-export type QuoteCurrency = "INR" | "USD" | "JPY" | "CAD" | "CHF";
+export type QuoteCurrency = "INR" | "USD" | "JPY" | "CAD" | "CHF" | "GBP" | "AUD" | "NZD";
 export type WalletCurrency = "USD" | "INR";
 
 export interface Instrument {
@@ -31,6 +31,8 @@ export interface Instrument {
   decimals: number;
   /** Smallest allowed quantity step. */
   qtyStep: number;
+  /** Multiplies the class half-spread. Forex cross pairs are costlier to trade than the majors. */
+  spreadMult?: number;
 }
 
 export type Interval = "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d" | "1w";
@@ -74,11 +76,15 @@ export interface Quote {
   source: DataSource;
   currency: QuoteCurrency;
   marketOpen: boolean;
+  /** Why the market is closed (a holiday name) or an early-close notice. */
+  marketNote?: string;
 }
 
 export interface MarketStatus {
   open: boolean;
-  /** Short reason code: "open", "closed", "weekend", "break". */
-  state: "open" | "closed" | "weekend" | "break";
+  /** Short reason code: "open", "closed", "weekend", "break", "holiday". */
+  state: "open" | "closed" | "weekend" | "break" | "holiday";
   exchangeTime: string;
+  /** Holiday name, or a note such as an early close. */
+  note?: string;
 }

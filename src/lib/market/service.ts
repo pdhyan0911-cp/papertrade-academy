@@ -153,6 +153,7 @@ function buildQuote(inst: Instrument, snap: SnapshotData): Quote {
       source: snap.source,
       currency: inst.quoteCurrency,
       marketOpen: status.open,
+      ...(status.note ? { marketNote: status.note } : {}),
     };
   }
 
@@ -182,6 +183,7 @@ function buildQuote(inst: Instrument, snap: SnapshotData): Quote {
     source: snap.source,
     currency: inst.quoteCurrency,
     marketOpen: status.open,
+    ...(status.note ? { marketNote: status.note } : {}),
   };
 }
 
@@ -288,18 +290,22 @@ export type FxRates = Record<QuoteCurrency, number>;
 
 export async function getFxRates(): Promise<FxRates> {
   return cached("fx", 300_000, async () => {
-    const out: FxRates = { USD: 1, INR: 1 / 89, JPY: 1 / 155, CAD: 1 / 1.39, CHF: 1 / 0.8 };
-    const pairs: Array<[QuoteCurrency, string]> = [
-      ["INR", "FX:USDINR"],
-      ["JPY", "FX:USDJPY"],
-      ["CAD", "FX:USDCAD"],
-      ["CHF", "FX:USDCHF"],
+    const out: FxRates = { USD: 1, INR: 1 / 89, JPY: 1 / 155, CAD: 1 / 1.39, CHF: 1 / 0.8, GBP: 1.33, AUD: 0.66, NZD: 0.58 };
+    // "inverse" pairs are quoted as USD/XXX, so one XXX is 1/price dollars; the rest are quoted as XXX/USD.
+    const pairs: Array<[QuoteCurrency, string, "inverse" | "direct"]> = [
+      ["INR", "FX:USDINR", "inverse"],
+      ["JPY", "FX:USDJPY", "inverse"],
+      ["CAD", "FX:USDCAD", "inverse"],
+      ["CHF", "FX:USDCHF", "inverse"],
+      ["GBP", "FX:GBPUSD", "direct"],
+      ["AUD", "FX:AUDUSD", "direct"],
+      ["NZD", "FX:NZDUSD", "direct"],
     ];
     await Promise.all(
-      pairs.map(async ([ccy, sym]) => {
+      pairs.map(async ([ccy, sym, kind]) => {
         try {
           const q = await getQuote(sym);
-          if (q.price > 0) out[ccy] = 1 / q.price;
+          if (q.price > 0) out[ccy] = kind === "inverse" ? 1 / q.price : q.price;
         } catch {
           /* keep the fallback rate */
         }

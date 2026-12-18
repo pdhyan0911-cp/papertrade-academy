@@ -186,7 +186,8 @@ export function OrderTicket({ symbol, side: initialSide, onClose, onPlaced }: Pr
         <ul className="flex flex-col gap-1 text-xs text-muted">
           {lev > 1 && <li>{t("term.ticket.leverage", { n: CLASS_RULES[inst.class].leverage })}</li>}
           {quote && quote.source === "demo" ? <li>{t("term.ticket.demo")}</li> : quote ? <li>{t("term.ticket.delayed", { n: quote.delayMin })}</li> : null}
-          {quote && !quote.marketOpen && <li className="text-amber">{t("term.ticket.closedNote")}</li>}
+          {quote && !quote.marketOpen && <li className="text-amber">{quote.marketNote ? `${t("term.holiday", { name: quote.marketNote })}. ` : ""}{t("term.ticket.closedNote")}</li>}
+          {quote && quote.marketOpen && quote.marketNote && <li className="text-amber">{quote.marketNote}</li>}
         </ul>
 
         {error && (

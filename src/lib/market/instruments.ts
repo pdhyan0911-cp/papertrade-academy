@@ -59,13 +59,22 @@ const fx = (
   quote: QuoteCurrency,
   base: number,
   exchange: Exchange = "FX",
+  sector = exchange === "NSE-CDS" ? "Forex INR" : "Forex majors",
 ) =>
   make(`FX:${pair}`, `${pair.slice(0, 3)}/${pair.slice(3)}`, name, "forex", exchange, quote, base, {
-    sector: "Forex",
+    sector,
     provider: { yahoo: `${pair}=X` },
     decimals: quote === "JPY" || pair.endsWith("INR") ? 3 : 5,
     qtyStep: 1000,
   });
+
+/** A cross pair has no dollar leg. Its spread is wider than a major's, so it costs more to trade. */
+const fxCross = (pair: string, name: string, quote: QuoteCurrency, base: number) => {
+  const i = fx(pair, name, quote, base, "FX", "Forex crosses");
+  i.spreadMult = CROSS_SPREAD_MULT;
+  return i;
+};
+export const CROSS_SPREAD_MULT = 1.75;
 
 const comm = (t: string, name: string, yahoo: string, base: number) =>
   make(`COMEX:${t}`, t, name, "commodity", "COMEX", "USD", base, {
@@ -205,6 +214,23 @@ export const INSTRUMENTS: Instrument[] = [
   fx("USDJPY", "US Dollar / Japanese Yen", "JPY", 155),
   fx("USDCAD", "US Dollar / Canadian Dollar", "CAD", 1.39),
   fx("USDCHF", "US Dollar / Swiss Franc", "CHF", 0.8),
+  // Crosses: starting levels follow from the majors above (for example EUR/GBP = EUR/USD / GBP/USD).
+  fxCross("EURGBP", "Euro / British Pound", "GBP", 0.872),
+  fxCross("EURJPY", "Euro / Japanese Yen", "JPY", 179.8),
+  fxCross("EURCHF", "Euro / Swiss Franc", "CHF", 0.928),
+  fxCross("EURAUD", "Euro / Australian Dollar", "AUD", 1.758),
+  fxCross("EURCAD", "Euro / Canadian Dollar", "CAD", 1.612),
+  fxCross("GBPJPY", "British Pound / Japanese Yen", "JPY", 206.2),
+  fxCross("GBPCHF", "British Pound / Swiss Franc", "CHF", 1.064),
+  fxCross("GBPAUD", "British Pound / Australian Dollar", "AUD", 2.015),
+  fxCross("GBPCAD", "British Pound / Canadian Dollar", "CAD", 1.849),
+  fxCross("AUDJPY", "Australian Dollar / Japanese Yen", "JPY", 102.3),
+  fxCross("AUDCAD", "Australian Dollar / Canadian Dollar", "CAD", 0.917),
+  fxCross("AUDCHF", "Australian Dollar / Swiss Franc", "CHF", 0.528),
+  fxCross("AUDNZD", "Australian Dollar / New Zealand Dollar", "NZD", 1.138),
+  fxCross("NZDJPY", "New Zealand Dollar / Japanese Yen", "JPY", 89.9),
+  fxCross("CADJPY", "Canadian Dollar / Japanese Yen", "JPY", 111.5),
+  fxCross("CHFJPY", "Swiss Franc / Japanese Yen", "JPY", 193.8),
   fx("USDINR", "US Dollar / Indian Rupee", "INR", 89, "NSE-CDS"),
   fx("EURINR", "Euro / Indian Rupee", "INR", 103, "NSE-CDS"),
   fx("GBPINR", "British Pound / Indian Rupee", "INR", 118, "NSE-CDS"),

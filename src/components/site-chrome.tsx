@@ -42,6 +42,9 @@ export function SiteFooter() {
           <Link href="/markets" className="hover:text-ink">
             <T k="nav.markets" />
           </Link>
+          <Link href="/calendar" className="hover:text-ink">
+            <T k="cal.nav" />
+          </Link>
           <Link href="/about" className="hover:text-ink">
             <T k="footer.about" />
           </Link>

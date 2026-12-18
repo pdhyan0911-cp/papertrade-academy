@@ -16,6 +16,46 @@ describe("catalog", () => {
   });
 });
 
+describe("forex catalog", () => {
+  const fxPairs = INSTRUMENTS.filter((i) => i.class === "forex");
+  // dollars per one unit of each currency, taken from the seven majors
+  const usd: Record<string, number> = { USD: 1 };
+  for (const [ccy, sym, inverse] of [
+    ["EUR", "FX:EURUSD", false],
+    ["GBP", "FX:GBPUSD", false],
+    ["AUD", "FX:AUDUSD", false],
+    ["NZD", "FX:NZDUSD", false],
+    ["JPY", "FX:USDJPY", true],
+    ["CAD", "FX:USDCAD", true],
+    ["CHF", "FX:USDCHF", true],
+  ] as const) {
+    const b = getInstrument(sym)!.demoBase;
+    usd[ccy] = inverse ? 1 / b : b;
+  }
+
+  it("lists the seven major pairs and sixteen cross pairs", () => {
+    const sectors = (s: string) => fxPairs.filter((i) => i.sector === s).map((i) => i.ticker);
+    expect(sectors("Forex majors")).toEqual(["EUR/USD", "GBP/USD", "AUD/USD", "NZD/USD", "USD/JPY", "USD/CAD", "USD/CHF"]);
+    expect(sectors("Forex crosses")).toHaveLength(16);
+    expect(sectors("Forex INR")).toHaveLength(4);
+  });
+  it("every cross starts at the level its two majors imply, and quotes in the second currency", () => {
+    for (const p of fxPairs.filter((i) => i.sector === "Forex crosses")) {
+      const [a, b] = [p.symbol.slice(3, 6), p.symbol.slice(6, 9)];
+      expect(p.quoteCurrency, p.symbol).toBe(b);
+      const implied = usd[a] / usd[b];
+      expect(Math.abs(p.demoBase / implied - 1), p.symbol).toBeLessThan(0.01);
+      expect(p.provider.yahoo).toBe(`${a}${b}=X`);
+      expect(p.tradable).toBe(true);
+    }
+  });
+  it("is searchable by pair, by slash form and by currency name", () => {
+    expect(searchInstruments("gbpjpy")[0].symbol).toBe("FX:GBPJPY");
+    expect(searchInstruments("eur/gbp")[0].symbol).toBe("FX:EURGBP");
+    expect(searchInstruments("swiss franc").some((i) => i.symbol === "FX:EURCHF")).toBe(true);
+  });
+});
+
 describe("market hours", () => {
   it("NSE opens 09:15 IST on weekdays and closes 15:30", () => {
     // Wed 2026-12-09 03:45 UTC = 09:15 IST

@@ -31,6 +31,11 @@ function world(start: Date) {
     "FX:USDJPY": 150,
     "FX:USDCAD": 1.4,
     "FX:USDCHF": 0.8,
+    "FX:GBPUSD": 1.3,
+    "FX:AUDUSD": 0.65,
+    "FX:NZDUSD": 0.6,
+    "FX:EURGBP": 0.85,
+    "FX:EURJPY": 165,
   };
   const candles: Record<string, Candle[]> = {};
   const market: MarketPort = {
@@ -61,7 +66,7 @@ function world(start: Date) {
       return candles[symbol] ?? [];
     },
     async getFxRates() {
-      return { USD: 1, INR: 1 / prices["FX:USDINR"], JPY: 1 / prices["FX:USDJPY"], CAD: 1 / prices["FX:USDCAD"], CHF: 1 / prices["FX:USDCHF"] };
+      return { USD: 1, INR: 1 / prices["FX:USDINR"], JPY: 1 / prices["FX:USDJPY"], CAD: 1 / prices["FX:USDCAD"], CHF: 1 / prices["FX:USDCHF"], GBP: prices["FX:GBPUSD"], AUD: prices["FX:AUDUSD"], NZD: prices["FX:NZDUSD"] };
     },
   };
   return {
@@ -230,6 +235,26 @@ describe("market orders", () => {
       expect(r.ok).toBe(false);
     }
     expect((await listOrders(db, u)).length).toBe(0);
+  });
+
+  it("a cross pair quoted in pounds is valued in the wallet currency through the pound", async () => {
+    const usd = await newUser("USD");
+    const inr = await newUser("INR");
+    const order = { symbol: "FX:EURGBP", side: "buy", type: "market", product: "margin", quantity: 100_000 } as const;
+    expect((await placeOrder(ctx, usd, order)).ok).toBe(true);
+    expect((await placeOrder(ctx, inr, order)).ok).toBe(true);
+    // 100,000 x 0.85 = 85,000 pounds = $110,500 at 1.30; 20x leverage blocks about $5,525
+    let pu = (await getPortfolio(ctx, usd))!;
+    expect(pu.funds.marginUsed).toBeGreaterThan(5_500);
+    expect(pu.funds.marginUsed).toBeLessThan(5_560);
+    w.setPrice("FX:EURGBP", 0.86);
+    pu = (await getPortfolio(ctx, usd))!;
+    const pi = (await getPortfolio(ctx, inr))!;
+    // about 0.0099 pounds x 100,000 = 990 pounds, after the cross spread
+    expect(pu.positions[0].pnl).toBeGreaterThan(1_250);
+    expect(pu.positions[0].pnl).toBeLessThan(1_300);
+    // the same position in rupees: pounds x 1.30 x 90 rupees per dollar
+    expect(pi.positions[0].pnl / pu.positions[0].pnl).toBeCloseTo(90, 0);
   });
 
   it("an INR wallet trading a US stock converts at the live rate", async () => {

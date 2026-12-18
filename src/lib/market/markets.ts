@@ -29,7 +29,7 @@ export const MARKETS: MarketInfo[] = [
       "Delivery means you buy and hold. The margin product lets you trade with leverage and sell shares you do not own, within the day: the simulator closes margin positions automatically shortly before the market closes, the way a broker's intraday product does.",
       "Every trade pays brokerage, securities transaction tax, stamp duty, GST and exchange fees at approximate rates, so you see how costs eat into small, frequent trades.",
     ],
-    watchFor: "Market holidays are not modelled yet, so on an exchange holiday the terminal may say the market is open while prices stay flat.",
+    watchFor: "The 2026 NSE holiday list is built in, and the terminal shows the market as closed on those days. NSE had not published its 2027 list when this was written, so holidays from January 2027 are not covered yet.",
   },
   {
     slug: "us-stocks",
@@ -64,10 +64,11 @@ export const MARKETS: MarketInfo[] = [
     phrase: "forex",
     class: "forex",
     title: "Forex",
-    summary: "Currency pairs such as EUR/USD and USD/INR, on margin.",
+    summary: "The seven major pairs, sixteen cross pairs such as EUR/GBP and GBP/JPY, and four rupee pairs, on margin.",
     hours: "Continuous from Sunday 17:00 to Friday 17:00 US Eastern time",
     about: [
       "A currency pair shows how much of one currency buys one unit of another. EUR/USD at 1.10 means one euro costs 1.10 dollars. You profit if you were right about the direction.",
+      "The seven major pairs all include the US dollar. Cross pairs such as EUR/GBP, GBP/JPY and AUD/NZD do not, and they usually cost more to trade because their spreads are wider.",
       "Forex is traded on margin only in this simulator, with leverage up to 20 times. Leverage multiplies losses exactly as much as gains, which is why many retail forex traders lose money quickly.",
       "There is no brokerage line on a forex trade. The cost is the spread, the gap between the buying and selling price, which the simulator applies as slippage on market orders.",
     ],

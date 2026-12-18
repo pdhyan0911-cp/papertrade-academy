@@ -151,7 +151,7 @@ export function Terminal({ displayName, currency }: Props) {
                 <div className="flex items-center gap-2 text-[13px]">
                   <span className="num font-medium">{quote ? formatPrice(quote.price, inst.decimals) : "–"}</span>
                   {quote && <PctDelta value={quote.changePct} arrow />}
-                  {quote && !quote.marketOpen && <Tag>{t("term.closed")}</Tag>}
+                  {quote && !quote.marketOpen && <Tag>{quote.marketNote ? t("term.holiday", { name: quote.marketNote }) : t("term.closed")}</Tag>}
                   {quote && (quote.source === "demo" ? <Tag tone="amber">{t("term.demo")}</Tag> : <Tag>{t("term.delayed", { n: quote.delayMin })}</Tag>)}
                 </div>
               </div>

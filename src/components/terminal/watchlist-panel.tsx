@@ -66,6 +66,10 @@ export function WatchlistPanel({ symbols, quotes, selected, onSelect, onTrade, o
         {t("opt.title")}
         <span aria-hidden="true">→</span>
       </Link>
+      <Link href="/calendar" className="flex shrink-0 items-center justify-between border-b border-line px-3 py-2 text-[13px] text-muted hover:bg-raised hover:text-ink" data-testid="calendar-link">
+        {t("cal.title")}
+        <span aria-hidden="true">→</span>
+      </Link>
       <div ref={boxRef} className="relative border-b border-line p-2">
         <input
           type="search"
@@ -127,7 +131,7 @@ export function WatchlistPanel({ symbols, quotes, selected, onSelect, onTrade, o
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate text-sm font-medium">{inst.ticker}</span>
-                    {quote && !quote.marketOpen && <span className="h-1.5 w-1.5 rounded-full bg-faint" title={t("term.closed")} aria-label={t("term.closed")} />}
+                    {quote && !quote.marketOpen && <span className="h-1.5 w-1.5 rounded-full bg-faint" title={quote.marketNote ?? t("term.closed")} aria-label={quote.marketNote ?? t("term.closed")} />}
                   </span>
                   <span className="truncate text-xs text-muted">{inst.name}</span>
                 </span>

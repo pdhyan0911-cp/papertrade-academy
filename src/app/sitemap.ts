@@ -20,6 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...LEVELS.map((l) => url(`/learn/quiz/${l.slug}`, 0.4)),
     url("/markets", 0.8),
     ...MARKETS.map((m) => url(`/markets/${m.slug}`, 0.7)),
+    url("/calendar", 0.6),
     url("/about", 0.4),
     url("/risk-disclosure", 0.4),
     url("/terms", 0.2),

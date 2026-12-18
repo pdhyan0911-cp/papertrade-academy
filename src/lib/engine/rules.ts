@@ -49,7 +49,7 @@ export function toWalletRate(
 export function slippageBps(inst: Instrument, notionalUsd: number): number {
   const r = CLASS_RULES[inst.class];
   const impact = Math.min(r.impactCapBps, (notionalUsd / r.liquidityUsd) * 10);
-  return r.halfSpreadBps + impact;
+  return r.halfSpreadBps * (inst.spreadMult ?? 1) + impact;
 }
 
 export function applySlippage(price: number, side: Side, bps: number): number {

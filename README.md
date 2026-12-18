@@ -9,7 +9,7 @@ A free paper-trading simulator and trading course for beginners. Virtual money o
 - Course: 31 original lessons in 6 levels, 24 candlestick patterns, quizzes and a pattern practice mode.
 - Price alerts with in-app notifications, trade analytics, screener and heatmap.
 - Options explorer: calculated Black-Scholes chain and strategy payoffs. Educational only, you cannot trade options in the simulator.
-- 123 instruments (117 tradable): Indian and US stocks, crypto, forex, commodities, index levels. English and Hindi UI, dark and light themes.
+- 139 instruments (133 tradable): Indian and US stocks, crypto, forex, commodities, index levels. English and Hindi UI, dark and light themes.
 
 ## What is not built
 

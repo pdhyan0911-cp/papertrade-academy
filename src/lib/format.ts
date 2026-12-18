@@ -1,6 +1,6 @@
 import type { QuoteCurrency, WalletCurrency } from "./market/types";
 
-const SYMBOL: Record<QuoteCurrency, string> = { INR: "₹", USD: "$", JPY: "¥", CAD: "C$", CHF: "CHF " };
+const SYMBOL: Record<QuoteCurrency, string> = { INR: "₹", USD: "$", JPY: "¥", CAD: "C$", CHF: "CHF ", GBP: "£", AUD: "A$", NZD: "NZ$" };
 
 export const currencySymbol = (c: QuoteCurrency | WalletCurrency): string => SYMBOL[c];
 

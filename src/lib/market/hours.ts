@@ -1,6 +1,8 @@
+import { earlyCloseName, holidayName, type CalendarId } from "./holidays";
 import type { Exchange, Instrument, MarketStatus } from "./types";
 
-interface LocalParts {
+export interface LocalParts {
+  date: string; // local calendar date, YYYY-MM-DD
   weekday: number; // 0 = Sunday
   minutes: number; // minutes since local midnight
   label: string;
@@ -9,11 +11,14 @@ interface LocalParts {
 const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
-function localParts(date: Date, timeZone: string): LocalParts {
+export function localParts(date: Date, timeZone: string): LocalParts {
   let fmt = formatters.get(timeZone);
   if (!fmt) {
     fmt = new Intl.DateTimeFormat("en-US", {
       timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
       weekday: "short",
       hour: "2-digit",
       minute: "2-digit",
@@ -26,6 +31,7 @@ function localParts(date: Date, timeZone: string): LocalParts {
   const hour = Number(get("hour")) % 24;
   const minute = Number(get("minute"));
   return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
     weekday: WEEKDAYS[get("weekday")] ?? 0,
     minutes: hour * 60 + minute,
     label: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${timeZone === "Asia/Kolkata" ? "IST" : timeZone === "America/New_York" ? "ET" : "UTC"}`,
@@ -34,9 +40,18 @@ function localParts(date: Date, timeZone: string): LocalParts {
 
 const hm = (h: number, m = 0) => h * 60 + m;
 
+/** US cash session close in minutes after local midnight: 4:00 p.m., or 1:00 p.m. on early-close days. */
+const usCloseMinutes = (localDate: string) => (earlyCloseName(localDate) ? hm(13) : hm(16));
+
+function holidayStatus(calendar: CalendarId, p: LocalParts): MarketStatus | null {
+  const name = holidayName(calendar, p.date);
+  return name ? { open: false, state: "holiday", exchangeTime: p.label, note: name } : null;
+}
+
 /**
- * Regular trading hours only. Exchange holidays are NOT modelled:
- * on a holiday this reports "open" while real prices stay flat.
+ * Regular trading hours plus the exchange holidays listed in holidays.ts (NSE 2026, NYSE and Nasdaq
+ * 2026 and 2027, with 1:00 p.m. early closes). Years outside that coverage have no holiday data, so
+ * a holiday there reports "open" while real prices stay flat. COMEX and FX holiday hours are not modelled.
  */
 export function marketStatusForExchange(exchange: Exchange, now: Date = new Date()): MarketStatus {
   switch (exchange) {
@@ -47,6 +62,8 @@ export function marketStatusForExchange(exchange: Exchange, now: Date = new Date
     case "INDEX-IN": {
       const p = localParts(now, "Asia/Kolkata");
       if (p.weekday === 0 || p.weekday === 6) return { open: false, state: "weekend", exchangeTime: p.label };
+      const hol = holidayStatus("IN", p);
+      if (hol) return hol;
       const open = p.minutes >= hm(9, 15) && p.minutes < hm(15, 30);
       return { open, state: open ? "open" : "closed", exchangeTime: p.label };
     }
@@ -54,6 +71,8 @@ export function marketStatusForExchange(exchange: Exchange, now: Date = new Date
     case "NSE-CDS": {
       const p = localParts(now, "Asia/Kolkata");
       if (p.weekday === 0 || p.weekday === 6) return { open: false, state: "weekend", exchangeTime: p.label };
+      const hol = holidayStatus("IN", p);
+      if (hol) return hol;
       const open = p.minutes >= hm(9) && p.minutes < hm(17);
       return { open, state: open ? "open" : "closed", exchangeTime: p.label };
     }
@@ -63,8 +82,11 @@ export function marketStatusForExchange(exchange: Exchange, now: Date = new Date
     case "INDEX-US": {
       const p = localParts(now, "America/New_York");
       if (p.weekday === 0 || p.weekday === 6) return { open: false, state: "weekend", exchangeTime: p.label };
-      const open = p.minutes >= hm(9, 30) && p.minutes < hm(16);
-      return { open, state: open ? "open" : "closed", exchangeTime: p.label };
+      const hol = holidayStatus("US", p);
+      if (hol) return hol;
+      const open = p.minutes >= hm(9, 30) && p.minutes < usCloseMinutes(p.date);
+      const early = earlyCloseName(p.date);
+      return { open, state: open ? "open" : "closed", exchangeTime: p.label, ...(early ? { note: `${early}: early close at 1:00 pm ET` } : {}) };
     }
 
     case "FX": {
@@ -111,7 +133,7 @@ export function minutesToClose(exchange: Exchange, now: Date = new Date()): numb
   }
   if (exchange === "NASDAQ" || exchange === "NYSE") {
     const p = localParts(now, "America/New_York");
-    return hm(16) - p.minutes;
+    return usCloseMinutes(p.date) - p.minutes;
   }
   return null;
 }

@@ -11,7 +11,7 @@ import {
   type PositionState,
 } from "./rules";
 
-const RATES = { USD: 1, INR: 1 / 90, JPY: 1 / 150, CAD: 1 / 1.4, CHF: 1 / 0.8 };
+const RATES = { USD: 1, INR: 1 / 90, JPY: 1 / 150, CAD: 1 / 1.4, CHF: 1 / 0.8, GBP: 1.3, AUD: 0.65, NZD: 0.6 };
 const f = (over: Partial<Parameters<typeof applyFill>[1]>) => ({
   side: "buy" as const,
   qty: 10,
@@ -149,6 +149,12 @@ describe("slippage and quantity", () => {
     expect(big).toBeGreaterThan(small);
     expect(applySlippage(100, "buy", small)).toBeGreaterThan(100);
     expect(applySlippage(100, "sell", small)).toBeLessThan(100);
+  });
+  it("forex crosses cost more to trade than the majors, by the stated multiple", () => {
+    const major = slippageBps(getInstrument("FX:EURUSD")!, 1_000);
+    const cross = slippageBps(getInstrument("FX:EURGBP")!, 1_000);
+    expect(cross).toBeGreaterThan(major * 1.7);
+    expect(cross).toBeLessThan(major * 1.8);
   });
   it("validates quantity steps", () => {
     expect(isValidQuantity(1, 1)).toBe(true);
