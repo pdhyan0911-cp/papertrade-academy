@@ -40,7 +40,18 @@ export default function AboutPage() {
       <p>This is a learning tool, not a copy of a professional trading platform. Please know where it differs from the real thing:</p>
       <ul>
         <li>Orders fill in full at the delayed price plus a modelled slippage. Real markets can fill partly, later or not at all.</li>
-        <li>Market holidays, dividends, stock splits, circuit limits and order-book depth are not modelled yet.</li>
+        <li>
+          Dividends, stock splits, circuit limits, partial fills and order-book depth are not modelled. Market holidays are built in only for the NSE in 2026 and the US stock
+          exchanges in 2026 and 2027. Holidays for forex and commodities are not modelled.
+        </li>
+        <li>
+          Options and futures use model prices (Black-Scholes and cost of carry at one fixed volatility per underlying), illustrative lot sizes, monthly expiries only, and cash
+          settlement at expiry. Margin is a simple percentage rule, not the exchange&apos;s SPAN, and the simulator does not close losing short positions for you.
+        </li>
+        <li>
+          The leaderboard is optional and not tamper-proof: a trader&apos;s number is only as fresh as their last visit, and trading at delayed prices can be exploited. Contests have
+          no prizes. Explanations of orders and trades come from fixed rules, not an AI.
+        </li>
         <li>Fees and taxes are estimates of typical rates, not the figures from any broker.</li>
         <li>Chart layouts, drawings and your course progress are saved in your browser only, so they do not follow you to another device.</li>
         <li>The menus are available in English and Hindi. The lessons are in English.</li>

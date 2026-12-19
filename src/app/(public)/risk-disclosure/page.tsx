@@ -41,7 +41,7 @@ export default function RiskPage() {
           <strong>Costs are estimates.</strong> Fees and taxes use approximate rates. Your real costs depend on your broker, your country and your tax position.
         </li>
         <li>
-          <strong>Some things are missing.</strong> Market holidays, dividends, stock splits, circuit limits, auctions, contract expiry and order-book depth are not modelled.
+          <strong>Some things are missing.</strong> Dividends, stock splits, circuit limits, auctions, partial fills and order-book depth are not modelled. Market holidays are built in only for the NSE in 2026 and the US stock exchanges in 2026 and 2027. Options and futures use model prices, illustrative lot sizes and cash settlement, so they behave differently from real contracts.
         </li>
         <li>
           <strong>Past results prove little.</strong> A few good weeks on a simulator can be luck. They do not predict future results, real or simulated.
