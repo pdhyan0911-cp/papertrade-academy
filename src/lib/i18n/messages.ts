@@ -5,6 +5,7 @@ import { learn } from "./messages/learn";
 import { options } from "./messages/options";
 import { screener } from "./messages/screener";
 import { site } from "./messages/site";
+import { social } from "./messages/social";
 import { terminal } from "./messages/terminal";
 
 /**
@@ -19,6 +20,7 @@ const en = {
   ...site.en,
   ...screener.en,
   ...options.en,
+  ...social.en,
   ...terminal.en,
 };
 
@@ -30,6 +32,7 @@ const hi: Record<keyof typeof en, string> = {
   ...site.hi,
   ...screener.hi,
   ...options.hi,
+  ...social.hi,
   ...terminal.hi,
 };
 

@@ -50,7 +50,16 @@ export default function PrivacyPage() {
       <h2>Why we use your data</h2>
       <p>
         To create your account, run your virtual portfolio, keep the service secure, prevent abuse and fix problems. We do not sell your data or use it for advertising. Your
-        trading history is private to you. Where a feature shows rankings, only your display name would be shown.
+        orders, positions, balance and trading history are private to you.
+      </p>
+
+      <h2>The leaderboard</h2>
+      <p>
+        The leaderboard is off until you turn it on from the Leaderboard page, and you can turn it off at any time. While it is on, other signed-in traders can see your display
+        name, your return in percent, your wallet currency, how many trades you made, how many times you reset your account, and when your number was last updated. Your profile
+        page also shows your win rate on closed trades, the month you joined and how many people follow you. If you join a contest, your standing in it is shown the same way.
+        We never show your email address, balance, holdings or orders, and there are no messages or posts. The names are chosen by users and are not moderated, so pick one you
+        are happy to have shown, and do not use your real name. Turning the leaderboard off hides you at once. Deleting your account removes your entries, follows and contest results.
       </p>
 
       <h2>Who handles your data</h2>

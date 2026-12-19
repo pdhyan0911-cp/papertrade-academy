@@ -8,7 +8,7 @@
  * database owner role (DATABASE_URL), which bypasses RLS, and does all
  * balance and order logic itself.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const TABLES = [
   "profiles",
@@ -21,6 +21,8 @@ export const TABLES = [
   "alerts",
   "notifications",
   "equity_snapshots",
+  "follows",
+  "contest_entries",
 ] as const;
 
 export const SCHEMA_SQL = `
@@ -158,7 +160,32 @@ create table if not exists equity_snapshots (
   primary key (user_id, taken_at)
 );
 
-${["profiles", "wallets", "orders", "positions", "trades", "ledger", "watchlist_items", "alerts", "notifications", "equity_snapshots", "schema_meta"]
+-- Version 2: opt-in leaderboard, follows and contest entries.
+alter table profiles add column if not exists leaderboard_opt_in boolean not null default false;
+
+create table if not exists follows (
+  follower_id uuid not null references profiles(id) on delete cascade,
+  followee_id uuid not null references profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, followee_id),
+  check (follower_id <> followee_id)
+);
+create index if not exists follows_followee_idx on follows (followee_id);
+
+create table if not exists contest_entries (
+  contest_key text not null,
+  user_id uuid not null references profiles(id) on delete cascade,
+  start_equity numeric(20,4) not null,
+  reset_count int not null,
+  joined_at timestamptz not null default now(),
+  final_equity numeric(20,4),
+  disqualified boolean not null default false,
+  finalized_at timestamptz,
+  primary key (contest_key, user_id)
+);
+create index if not exists contest_entries_open_idx on contest_entries (contest_key) where finalized_at is null;
+
+${["profiles", "wallets", "orders", "positions", "trades", "ledger", "watchlist_items", "alerts", "notifications", "equity_snapshots", "follows", "contest_entries", "schema_meta"]
   .map((t) => `alter table ${t} enable row level security;`)
   .join("\n")}
 `;

@@ -66,6 +66,10 @@ export function WatchlistPanel({ symbols, quotes, selected, onSelect, onTrade, o
         {t("opt.title")}
         <span aria-hidden="true">→</span>
       </Link>
+      <Link href="/app/leaderboard" className="flex shrink-0 items-center justify-between border-b border-line px-3 py-2 text-[13px] text-muted hover:bg-raised hover:text-ink" data-testid="leaderboard-link">
+        {t("lb.title")}
+        <span aria-hidden="true">→</span>
+      </Link>
       <Link href="/calendar" className="flex shrink-0 items-center justify-between border-b border-line px-3 py-2 text-[13px] text-muted hover:bg-raised hover:text-ink" data-testid="calendar-link">
         {t("cal.title")}
         <span aria-hidden="true">→</span>
