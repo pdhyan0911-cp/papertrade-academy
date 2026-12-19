@@ -7,7 +7,7 @@ import { placeOrder } from "@/lib/engine/engine";
 const price = z.number().finite().positive().max(1e12);
 const body = z
   .object({
-    symbol: z.string().min(3).max(40),
+    symbol: z.string().min(3).max(60),
     side: z.enum(["buy", "sell"]),
     type: z.enum(["market", "limit", "stop", "stop_limit"]),
     product: z.enum(["delivery", "margin"]),

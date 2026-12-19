@@ -26,6 +26,9 @@ export const CLASS_RULES: Record<AssetClass, ClassRule> = {
   forex: { products: ["margin"], leverage: 20, halfSpreadBps: 0.8, impactCapBps: 10, liquidityUsd: 100_000_000 },
   commodity: { products: ["margin"], leverage: 10, halfSpreadBps: 2, impactCapBps: 25, liquidityUsd: 20_000_000 },
   index: { products: [], leverage: 1, halfSpreadBps: 0, impactCapBps: 0, liquidityUsd: 1 },
+  // Contracts always use the margin product, and their margin comes from contract rules, not from leverage.
+  option: { products: ["margin"], leverage: 1, halfSpreadBps: 50, impactCapBps: 120, liquidityUsd: 300_000 },
+  future: { products: ["margin"], leverage: 1, halfSpreadBps: 1.5, impactCapBps: 15, liquidityUsd: 5_000_000 },
 };
 
 export function productsFor(inst: Instrument): Product[] {
@@ -69,6 +72,23 @@ export interface FeeBreakdown {
  * India (STT, stamp duty, GST, capped brokerage), US (SEC and FINRA fees on sells),
  * crypto (taker fee), forex (cost is in the spread), commodity futures (small clearing fee).
  */
+/** Indian futures and options: STT on the sell side (from April 2026: 0.05 percent futures, 0.15 percent of premium for options), stamp duty on the buy side, GST on charges. */
+function indiaDerivativeFees(cls: "option" | "future", side: Side, value: number) {
+  const brokerage = cls === "option" ? 20 : Math.min(20, value * 0.0003);
+  const exchange = value * (cls === "option" ? 0.00035 : 0.0000183);
+  const sebi = value * 0.000001;
+  const stt = side === "sell" ? value * (cls === "option" ? 0.0015 : 0.0005) : 0;
+  const stamp = side === "buy" ? value * (cls === "option" ? 0.00003 : 0.00002) : 0;
+  const gst = (brokerage + exchange + sebi) * 0.18;
+  return { brokerage, exchange, taxes: stt + stamp + sebi + gst };
+}
+
+/** US options: a per-contract commission, and regulatory fees on sells. A contract is 100 shares. */
+function usOptionFees(side: Side, qty: number, value: number) {
+  const contracts = qty / 100;
+  return { brokerage: 0.65 * contracts, exchange: 0, taxes: side === "sell" ? value * 0.0000278 + 0.00279 * contracts : 0 };
+}
+
 export function computeFees(
   inst: Instrument,
   side: Side,
@@ -104,12 +124,30 @@ export function computeFees(
     case "commodity":
       exchange = value * 0.00005;
       break;
+    case "option":
+    case "future": {
+      const f = inst.exchange === "NSE-FO" ? indiaDerivativeFees(inst.class, side, value) : usOptionFees(side, qty, value);
+      brokerage = f.brokerage;
+      exchange = f.exchange;
+      taxes = f.taxes;
+      break;
+    }
     case "forex":
     case "index":
       break;
   }
   const total = brokerage + exchange + taxes;
   return { brokerage, exchange, taxes, total };
+}
+
+/**
+ * Charges when a contract expires and is cash-settled. There is no brokerage. An Indian option that a
+ * buyer holds to expiry in the money pays securities transaction tax on its settlement value, a
+ * well-known trap, so a small profit can turn into a loss. Everything else settles free.
+ */
+export function settlementFees(inst: Instrument, side: Side, qty: number, settlementPrice: number): FeeBreakdown {
+  const taxes = inst.class === "option" && inst.exchange === "NSE-FO" && side === "sell" ? qty * settlementPrice * 0.0015 : 0;
+  return { brokerage: 0, exchange: 0, taxes, total: taxes };
 }
 
 export interface PositionState {
@@ -130,6 +168,8 @@ export interface FillInput {
   fx: number;
   product: Product;
   leverage: number;
+  /** Margin to block per unit of new exposure, in the instrument's currency. Replaces price / leverage when given (contracts). */
+  marginPerUnit?: number;
 }
 
 export interface FillResult {
@@ -188,7 +228,7 @@ export function applyFill(pos: PositionState | null, f: FillInput): FillResult {
     }
     newQty = remaining + dir * openedQty;
     if (f.product === "delivery") cashDelta -= openedQty * f.price * f.fx;
-    else blocked += (openedQty * f.price * f.fx) / f.leverage;
+    else blocked += openedQty * (f.marginPerUnit ?? f.price / f.leverage) * f.fx;
   }
 
   const flat = Math.abs(newQty) < EPS;

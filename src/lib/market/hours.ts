@@ -68,6 +68,17 @@ export function marketStatusForExchange(exchange: Exchange, now: Date = new Date
       return { open, state: open ? "open" : "closed", exchangeTime: p.label };
     }
 
+    case "NSE-FO": {
+      // Index and stock futures and options. Since 7 December 2026 they trade until 15:45.
+      // The earlier close for index contracts on expiry day is not modelled.
+      const p = localParts(now, "Asia/Kolkata");
+      if (p.weekday === 0 || p.weekday === 6) return { open: false, state: "weekend", exchangeTime: p.label };
+      const hol = holidayStatus("IN", p);
+      if (hol) return hol;
+      const open = p.minutes >= hm(9, 15) && p.minutes < hm(15, 45);
+      return { open, state: open ? "open" : "closed", exchangeTime: p.label };
+    }
+
     case "NSE-CDS": {
       const p = localParts(now, "Asia/Kolkata");
       if (p.weekday === 0 || p.weekday === 6) return { open: false, state: "weekend", exchangeTime: p.label };
@@ -142,6 +153,7 @@ export function minutesToClose(exchange: Exchange, now: Date = new Date()): numb
 export function exchangeTimeZone(exchange: Exchange): string {
   switch (exchange) {
     case "NSE":
+    case "NSE-FO":
     case "NSE-CDS":
     case "INDEX-IN":
       return "Asia/Kolkata";

@@ -1,5 +1,13 @@
 import type { Db, Queryable, Row } from "../db";
 import { num, numOrNull } from "../db";
+import {
+  expiryCloseMs,
+  expiryLabel,
+  isOpenableExpiry,
+  marginPerUnit as derivativeMarginPerUnit,
+  settlementValue,
+  strikeWithinBand,
+} from "../market/derivatives";
 import { getInstrument } from "../market/instruments";
 import { marketStatus, delayMinutes, minutesToClose } from "../market/hours";
 import type { FxRates } from "../market/service";
@@ -13,6 +21,7 @@ import {
   leverageFor,
   productsFor,
   roundMoney,
+  settlementFees,
   slippageBps,
   toWalletRate,
   unrealizedPnl,
@@ -40,6 +49,8 @@ export interface MarketPort {
   getQuote(symbol: string): Promise<Quote>;
   getMinuteCandles(symbol: string): Promise<Candle[]>;
   getFxRates(): Promise<FxRates>;
+  /** The underlying's closing price on a date (YYYYMMDD), or null while it is not available yet. Settles contracts. */
+  getCloseOn(symbol: string, ymd: string): Promise<number | null>;
   now(): Date;
 }
 
@@ -140,7 +151,20 @@ type FillOutcome =
   | { filled: true; order: OrderRow }
   | { filled: false; reason: string };
 
+/**
+ * Margin to block per unit for a fill that opens a contract position, or undefined for everything
+ * else (which uses leverage). Needs the underlying's price for short options.
+ */
+function contractMargin(inst: Instrument, side: Side, price: number, underlyingPrice: number | undefined): number | undefined {
+  const d = inst.derivative;
+  const u = d ? getInstrument(d.underlying) : undefined;
+  if (!d || !u) return undefined;
+  return derivativeMarginPerUnit(d, u, side, price, underlyingPrice ?? price);
+}
+
 interface FillArgs {
+  /** Closing a contract that has expired: no brokerage, only the tax on exercise. */
+  settlement?: boolean;
   userId: string;
   wallet: { cash: number; currency: WalletCurrency };
   order: OrderRow;
@@ -179,9 +203,19 @@ async function executeFill(q: Queryable, a: FillArgs): Promise<FillOutcome> {
   const lev = leverageFor(inst, order.product);
   const res = applyFill(
     own ? { quantity: own.quantity, avgPrice: own.avgPrice, avgFx: own.avgFx, marginBlocked: own.marginBlocked } : null,
-    { side: order.side, qty, price: a.price, fx: a.fx, product: order.product, leverage: lev },
+    {
+      side: order.side,
+      qty,
+      price: a.price,
+      fx: a.fx,
+      product: order.product,
+      leverage: lev,
+      marginPerUnit: contractMargin(inst, order.side, a.price, a.pf.quotes[inst.symbol]?.underlyingPrice),
+    },
   );
-  const fees = computeFees(inst, order.side, order.product, qty, a.price);
+  const fees = a.settlement
+    ? settlementFees(inst, order.side, qty, a.price)
+    : computeFees(inst, order.side, order.product, qty, a.price);
   const feesWallet = roundMoney(fees.total * a.fx);
   const newCash = roundMoney(a.wallet.cash + res.cashDelta - feesWallet);
 
@@ -310,7 +344,7 @@ async function rejectOrder(q: Queryable, orderId: string, reason: string, now: D
 
 const fail = (code: string, error: string): OrderResult => ({ ok: false, code, error });
 
-function validateInput(inst: Instrument, input: OrderInput, ltp: number): OrderResult | null {
+function validateInput(inst: Instrument, input: OrderInput, ltp: number, now: Date): OrderResult | null {
   if (!productsFor(inst).includes(input.product)) {
     return fail(
       "bad_product",
@@ -320,7 +354,13 @@ function validateInput(inst: Instrument, input: OrderInput, ltp: number): OrderR
     );
   }
   if (!isValidQuantity(input.quantity, inst.qtyStep)) {
-    return fail("bad_quantity", `Quantity must be a multiple of ${inst.qtyStep}.`);
+    return fail(
+      "bad_quantity",
+      inst.derivative ? `Quantity must be a whole number of lots. One lot is ${inst.qtyStep}.` : `Quantity must be a multiple of ${inst.qtyStep}.`,
+    );
+  }
+  if (inst.derivative && !isOpenableExpiry(inst.derivative.market, inst.derivative.expiry, now)) {
+    return fail("expired", "This contract has expired or is not listed yet.");
   }
   const needsLimit = input.type === "limit" || input.type === "stop_limit";
   const needsTrigger = input.type === "stop" || input.type === "stop_limit";
@@ -385,7 +425,7 @@ export async function placeOrder(ctx: Ctx, userId: string, input: OrderInput): P
   const quote = pf.quotes[inst.symbol];
   if (!quote) return fail("no_price", "No price is available right now. Try again in a minute.");
 
-  const invalid = validateInput(inst, input, quote.price);
+  const invalid = validateInput(inst, input, quote.price, ctx.market.now());
   if (invalid) return invalid;
 
   const now = ctx.market.now();
@@ -415,12 +455,18 @@ export async function placeOrder(ctx: Ctx, userId: string, input: OrderInput): P
     }
     const lev = leverageFor(inst, input.product);
     const estFees = computeFees(inst, input.side, input.product, qty, refPrice).total * fx;
+    const mpu = contractMargin(inst, input.side, refPrice, quote.underlyingPrice);
     const needed =
       increasing > 0
         ? input.product === "delivery"
           ? qty * refPrice * fx + estFees
-          : (increasing * refPrice * fx) / lev + estFees
+          : increasing * (mpu ?? refPrice / lev) * fx + estFees
         : 0;
+    if (increasing > 0 && inst.derivative?.kind === "option" && quote.underlyingPrice !== undefined) {
+      if (!strikeWithinBand(inst.derivative.strike as number, quote.underlyingPrice)) {
+        return fail("strike_far", "That strike is more than 50% away from the current price. Pick a strike closer to it.");
+      }
+    }
 
     const reservedRows = await q.query<{ r: unknown }>(
       `select coalesce(sum(reserved_cash), 0) as r from orders where user_id = $1 and status = 'open'`,
@@ -706,6 +752,97 @@ export async function squareOffMarginPositions(
     }
   }
   return { closed };
+}
+
+/* ----------------------------------------------------------- contract expiry */
+
+/** The underlying's delayed feed needs 15 minutes to show its close, so settle a little after that. */
+const SETTLE_DELAY_MIN = 20;
+
+/**
+ * Cash-settles contracts that have expired: each open position is closed at the settlement value
+ * (the underlying's closing price on the expiry date, or the intrinsic value of an option), the
+ * profit or loss is realised, margin is released and orders still waiting on the contract are
+ * cancelled. If the close is not available yet, the position stays and the next run tries again.
+ */
+export async function settleExpiredContracts(
+  ctx: Ctx,
+): Promise<{ settled: number; pending: number; cancelledOrders: number }> {
+  const now = ctx.market.now();
+  const summary = { settled: 0, pending: 0, cancelledOrders: 0 };
+
+  const waiting = await ctx.db.query(`select id, symbol from orders where status = 'open' and (symbol like 'OPT~%' or symbol like 'FUT~%')`);
+  for (const o of waiting) {
+    const d = getInstrument(String(o.symbol))?.derivative;
+    if (!d || now.getTime() < expiryCloseMs(d.market, d.expiry)) continue;
+    await rejectOrder(ctx.db, String(o.id), "The contract expired", now, "cancelled");
+    summary.cancelledOrders++;
+  }
+
+  const rows = await ctx.db.query(
+    `select p.user_id, p.symbol, w.currency as wallet_currency
+       from positions p join wallets w on w.user_id = p.user_id
+      where p.symbol like 'OPT~%' or p.symbol like 'FUT~%'`,
+  );
+  const closes = new Map<string, number | null>();
+  for (const r of rows) {
+    const inst = getInstrument(String(r.symbol));
+    const d = inst?.derivative;
+    if (!inst || !d) continue;
+    if (now.getTime() < expiryCloseMs(d.market, d.expiry) + SETTLE_DELAY_MIN * 60_000) continue;
+
+    const key = `${d.underlying}|${d.expiry}`;
+    if (!closes.has(key)) closes.set(key, await ctx.market.getCloseOn(d.underlying, d.expiry).catch(() => null));
+    const spot = closes.get(key) ?? null;
+    if (spot === null) {
+      summary.pending++;
+      continue;
+    }
+    const value = settlementValue(d, spot);
+    const userId = String(r.user_id);
+    const walletCcy = r.wallet_currency as WalletCurrency;
+    try {
+      const rates = await ctx.market.getFxRates();
+      const pf: Prefetch = { quotes: {}, rates };
+      await ctx.db.tx(async (q) => {
+        const w = await q.query(`select cash from wallets where user_id = $1 for update`, [userId]);
+        const fresh = await q.query(`select quantity from positions where user_id = $1 and symbol = $2 and product = 'margin'`, [userId, inst.symbol]);
+        if (!fresh[0]) return;
+        const held = num(fresh[0].quantity);
+        const side: Side = held > 0 ? "sell" : "buy";
+        const note = `Expired ${expiryLabel(d.expiry)}. Cash-settled: the underlying closed at ${spot}`;
+        const ins = await q.query(
+          `insert into orders (user_id, symbol, side, type, product, quantity, status, note, created_at, updated_at)
+           values ($1, $2, $3, 'market', 'margin', $4, 'open', $5, $6, $6) returning *`,
+          [userId, inst.symbol, side, Math.abs(held), note, now],
+        );
+        const out = await executeFill(q, {
+          userId,
+          wallet: { cash: num(w[0].cash), currency: walletCcy },
+          order: mapOrder(ins[0]),
+          inst,
+          price: value,
+          fx: walletRate(inst, walletCcy, pf),
+          pf,
+          now,
+          settlement: true,
+        });
+        if (!out.filled) {
+          await rejectOrder(q, String(ins[0].id), out.reason, now);
+          return;
+        }
+        summary.settled++;
+        await q.query(
+          `update orders set status = 'cancelled', reserved_cash = 0, reject_reason = 'The contract expired', updated_at = $3
+            where user_id = $1 and symbol = $2 and status = 'open'`,
+          [userId, inst.symbol, now],
+        );
+      });
+    } catch (err) {
+      console.error("settleExpiredContracts failed", r.symbol, err);
+    }
+  }
+  return summary;
 }
 
 /* ---------------------------------------------------------------- portfolio */

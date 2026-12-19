@@ -114,7 +114,7 @@ function Positions({ rows, holdings, currency, onSelect, onExit }: Props & { row
                 </button>
               </td>
               <td className={td}>
-                <Tag>{r.product === "margin" ? "MIS" : "CNC"}</Tag>
+                <Tag>{inst?.derivative ? "NRML" : r.product === "margin" ? "MIS" : "CNC"}</Tag>
               </td>
               <td className={cn(td, "num text-right")}>{formatQty(r.quantity)}</td>
               <td className={cn(td, "num text-right")}>{formatPrice(r.avgPrice, d)}</td>
@@ -185,7 +185,7 @@ function Orders({ orders, onCancel, onSelect }: Props) {
                 <SideBadge side={o.side} label={o.side === "buy" ? t("term.buy") : t("term.sell")} />
               </td>
               <td className={td}>
-                {t(`term.type.${o.type}` as MsgKey)} · {o.product === "margin" ? "MIS" : "CNC"}
+                {t(`term.type.${o.type}` as MsgKey)} · {inst?.derivative ? "NRML" : o.product === "margin" ? "MIS" : "CNC"}
               </td>
               <td className={cn(td, "num text-right")}>
                 {o.filledQuantity > 0 && o.filledQuantity < o.quantity ? `${formatQty(o.filledQuantity)}/` : ""}

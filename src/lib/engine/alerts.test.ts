@@ -19,6 +19,9 @@ const market: MarketPort = {
   async getMinuteCandles() {
     return [];
   },
+  async getCloseOn() {
+    return null;
+  },
   async getFxRates() {
     return { USD: 1, INR: 0.011, JPY: 0.0067, CAD: 0.71, CHF: 1.25, GBP: 1.3, AUD: 0.65, NZD: 0.6 };
   },

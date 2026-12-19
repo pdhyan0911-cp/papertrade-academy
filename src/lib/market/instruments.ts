@@ -1,3 +1,13 @@
+import {
+  contractTicker,
+  derivativeMarket,
+  isContractSymbol,
+  isMonthlyExpiry,
+  lotSize,
+  onStrikeGrid,
+  parseContractSymbol,
+  supportsFutures,
+} from "./derivatives";
 import type { AssetClass, Exchange, Instrument, QuoteCurrency } from "./types";
 
 function slugify(symbol: string): string {
@@ -248,8 +258,47 @@ export const INSTRUMENTS: Instrument[] = [
 const BY_SYMBOL = new Map(INSTRUMENTS.map((i) => [i.symbol, i]));
 const BY_SLUG = new Map(INSTRUMENTS.map((i) => [i.slug, i]));
 
+const CONTRACTS = new Map<string, Instrument | null>();
+
+/** Builds the instrument for an option or future from its symbol, or null when the contract cannot exist. */
+function contractInstrument(symbol: string): Instrument | null {
+  const ref = parseContractSymbol(symbol);
+  if (!ref) return null;
+  const u = BY_SYMBOL.get(ref.underlying);
+  const market = u ? derivativeMarket(u) : null;
+  if (!u || !market) return null;
+  if (ref.kind === "future" && !supportsFutures(market)) return null;
+  if (!isMonthlyExpiry(market, ref.expiry)) return null;
+  if (ref.kind === "option" && !onStrikeGrid(u, ref.strike as number)) return null;
+  const lot = lotSize(u, market);
+  const exchange: Exchange = market === "IN" ? "NSE-FO" : u.exchange === "NYSE" ? "NYSE" : "NASDAQ";
+  return {
+    symbol,
+    slug: slugify(symbol),
+    ticker: contractTicker(ref, u, market),
+    name: `${u.name} ${ref.kind === "future" ? "future" : ref.right === "C" ? "call option" : "put option"}`,
+    class: ref.kind,
+    exchange,
+    quoteCurrency: u.quoteCurrency,
+    sector: u.ticker,
+    provider: {},
+    demoBase: u.demoBase,
+    tradable: true,
+    decimals: 2,
+    qtyStep: lot,
+    derivative: { ...ref, lot, market },
+  };
+}
+
 export function getInstrument(symbol: string): Instrument | undefined {
-  return BY_SYMBOL.get(symbol);
+  const listed = BY_SYMBOL.get(symbol);
+  if (listed) return listed;
+  if (!isContractSymbol(symbol)) return undefined;
+  if (!CONTRACTS.has(symbol)) {
+    if (CONTRACTS.size > 5000) CONTRACTS.clear();
+    CONTRACTS.set(symbol, contractInstrument(symbol));
+  }
+  return CONTRACTS.get(symbol) ?? undefined;
 }
 
 export function getInstrumentBySlug(slug: string): Instrument | undefined {
@@ -311,4 +360,6 @@ export const CLASS_LABEL: Record<AssetClass, string> = {
   forex: "Forex",
   commodity: "Commodities",
   index: "Indices",
+  option: "Options",
+  future: "Futures",
 };

@@ -5,6 +5,8 @@ import {
   applySlippage,
   computeFees,
   isValidQuantity,
+  productsFor,
+  settlementFees,
   slippageBps,
   toWalletRate,
   unrealizedPnl,
@@ -164,5 +166,49 @@ describe("slippage and quantity", () => {
     expect(isValidQuantity(-2, 1)).toBe(false);
     expect(isValidQuantity(1000, 1000)).toBe(true);
     expect(isValidQuantity(1500, 1000)).toBe(false);
+  });
+});
+
+describe("options and futures: fees, margin override and settlement", () => {
+  const call = getInstrument("OPT~NSE:RELIANCE~20261229~C~1500")!;
+  const fut = getInstrument("FUT~NSE:RELIANCE~20261229")!;
+  const us = getInstrument("OPT~NASDAQ:AAPL~20261218~C~200")!;
+
+  it("Indian options: flat brokerage, and securities transaction tax of 0.15% on the premium only when selling", () => {
+    const buy = computeFees(call, "buy", "margin", 500, 40); // premium turnover 20,000
+    const sell = computeFees(call, "sell", "margin", 500, 40);
+    expect(buy.brokerage).toBe(20);
+    expect(sell.taxes - buy.taxes).toBeCloseTo(20_000 * 0.0015 - 20_000 * 0.00003, 6); // STT replaces stamp duty
+    expect(sell.total).toBeGreaterThan(buy.total);
+  });
+  it("Indian futures: STT of 0.05% on the sale, brokerage capped at 20", () => {
+    const sell = computeFees(fut, "sell", "margin", 500, 1500); // 750,000 turnover
+    const buy = computeFees(fut, "buy", "margin", 500, 1500);
+    expect(sell.brokerage).toBe(20);
+    expect(sell.taxes - buy.taxes).toBeCloseTo(750_000 * 0.0005 - 750_000 * 0.00002, 4);
+  });
+  it("US options: 65 cents a contract, regulatory fees only on sells", () => {
+    expect(computeFees(us, "buy", "margin", 300, 5).total).toBeCloseTo(0.65 * 3, 6);
+    const sell = computeFees(us, "sell", "margin", 300, 5);
+    expect(sell.brokerage).toBeCloseTo(1.95, 6);
+    expect(sell.taxes).toBeCloseTo(300 * 5 * 0.0000278 + 0.00279 * 3, 6);
+  });
+  it("a margin override replaces price over leverage when a position opens", () => {
+    const f = applyFill(null, { side: "sell", qty: 500, price: 40, fx: 1, product: "margin", leverage: 1, marginPerUnit: 300 });
+    expect(f.position?.marginBlocked).toBe(150_000);
+    const plain = applyFill(null, { side: "buy", qty: 10, price: 100, fx: 1, product: "margin", leverage: 5 });
+    expect(plain.position?.marginBlocked).toBe(200);
+  });
+  it("settlement charges nothing, except tax when a long Indian option is exercised in the money", () => {
+    expect(settlementFees(call, "sell", 500, 60).total).toBeCloseTo(500 * 60 * 0.0015, 6);
+    expect(settlementFees(call, "sell", 500, 0).total).toBe(0); // expired worthless
+    expect(settlementFees(call, "buy", 500, 60).total).toBe(0); // a short is bought back for free
+    expect(settlementFees(fut, "sell", 500, 1500).total).toBe(0);
+    expect(settlementFees(us, "sell", 200, 12).total).toBe(0);
+  });
+  it("contracts use the margin product only, and cost more to trade than cash instruments of the same kind", () => {
+    expect(productsFor(call)).toEqual(["margin"]);
+    expect(productsFor(fut)).toEqual(["margin"]);
+    expect(slippageBps(call, 100)).toBeGreaterThan(slippageBps(getInstrument("NSE:RELIANCE")!, 100) * 10);
   });
 });

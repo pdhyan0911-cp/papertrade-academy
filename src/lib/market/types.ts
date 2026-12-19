@@ -1,4 +1,4 @@
-export type AssetClass = "equity_in" | "equity_us" | "crypto" | "forex" | "commodity" | "index";
+export type AssetClass = "equity_in" | "equity_us" | "crypto" | "forex" | "commodity" | "index" | "option" | "future";
 export type Exchange =
   | "NSE"
   | "NASDAQ"
@@ -6,6 +6,7 @@ export type Exchange =
   | "CRYPTO"
   | "FX"
   | "NSE-CDS"
+  | "NSE-FO"
   | "COMEX"
   | "INDEX-IN"
   | "INDEX-US";
@@ -33,6 +34,8 @@ export interface Instrument {
   qtyStep: number;
   /** Multiplies the class half-spread. Forex cross pairs are costlier to trade than the majors. */
   spreadMult?: number;
+  /** Set on simulated options and futures: what the contract is made of. */
+  derivative?: import("./derivatives").DerivativeSpec;
 }
 
 export type Interval = "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d" | "1w";
@@ -78,6 +81,8 @@ export interface Quote {
   marketOpen: boolean;
   /** Why the market is closed (a holiday name) or an early-close notice. */
   marketNote?: string;
+  /** Contracts only: the underlying's price this quote was modelled from. */
+  underlyingPrice?: number;
 }
 
 export interface MarketStatus {

@@ -1,3 +1,4 @@
+import { deriveContractCandles, deriveContractQuote, type DerivativeSpec } from "./derivatives";
 import { getInstrument } from "./instruments";
 import { delayMinutes, marketStatus } from "./hours";
 import { demoProvider } from "./providers/demo";
@@ -187,9 +188,23 @@ function buildQuote(inst: Instrument, snap: SnapshotData): Quote {
   };
 }
 
+/** Contracts have no feed of their own. Their prices are modelled from the underlying's delayed quote. */
+async function underlyingOf(inst: Instrument): Promise<{ d: DerivativeSpec; u: Instrument }> {
+  const d = inst.derivative as DerivativeSpec;
+  const u = getInstrument(d.underlying);
+  if (!u) throw new Error(`Unknown underlying: ${d.underlying}`);
+  return { d, u };
+}
+
 export async function getQuote(symbol: string): Promise<Quote> {
   const inst = getInstrument(symbol);
   if (!inst) throw new Error(`Unknown instrument: ${symbol}`);
+  if (inst.derivative) {
+    const { d, u } = await underlyingOf(inst);
+    const uq = await getQuote(u.symbol);
+    const status = marketStatus(inst, new Date());
+    return deriveContractQuote(symbol, d, u, d.market, uq, status.open, status.note);
+  }
   const snap = await getSnapshot(inst);
   return buildQuote(inst, snap);
 }
@@ -232,6 +247,11 @@ export interface CandleResult {
 export async function getCandles(symbol: string, interval: Interval, limit = 300): Promise<CandleResult> {
   const inst = getInstrument(symbol);
   if (!inst) throw new Error(`Unknown instrument: ${symbol}`);
+  if (inst.derivative) {
+    const { d, u } = await underlyingOf(inst);
+    const res = await getCandles(u.symbol, interval, limit);
+    return { ...res, candles: deriveContractCandles(d, u, d.market, res.candles) };
+  }
   const delay = delayMinutes(inst);
   const ttl = interval === "1m" ? 30_000 : interval === "1d" || interval === "1w" ? 300_000 : 120_000;
 
@@ -280,9 +300,24 @@ export async function getCandles(symbol: string, interval: Interval, limit = 300
 export async function getVisibleMinuteCandles(symbol: string): Promise<Candle[]> {
   const inst = getInstrument(symbol);
   if (!inst) throw new Error(`Unknown instrument: ${symbol}`);
+  if (inst.derivative) {
+    const { d, u } = await underlyingOf(inst);
+    return deriveContractCandles(d, u, d.market, await getVisibleMinuteCandles(u.symbol));
+  }
   const snap = await getSnapshot(inst);
   const cutoff = nowSec() - delayMinutes(inst) * 60;
   return snap.minuteCandles.filter((c) => c.time + 60 <= cutoff);
+}
+
+/**
+ * The closing price of an instrument on one trading date (YYYYMMDD), or null while it is not known.
+ * Used to settle contracts. Only returns a value once the delayed feed has passed the session close.
+ */
+export async function getCloseOn(symbol: string, ymd: string): Promise<number | null> {
+  const { candles } = await getCandles(symbol, "1d", 120);
+  const iso = `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+  const c = candles.find((k) => new Date(k.time * 1000).toISOString().slice(0, 10) === iso);
+  return c && c.close > 0 ? c.close : null;
 }
 
 /** USD value of one unit of each quote currency. Falls back to fixed rates if feeds fail. */

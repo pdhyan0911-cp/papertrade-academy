@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, type Db } from "../db";
 import { getInstrument } from "../market/instruments";
-import { delayMinutes } from "../market/hours";
+import { deriveContractCandles, deriveContractQuote } from "../market/derivatives";
+import { delayMinutes, marketStatus } from "../market/hours";
 import type { Candle, Quote } from "../market/types";
 import { createAccount, getAccount, resetAccount, addToWatchlist, getWatchlist, removeFromWatchlist } from "./account";
 import {
@@ -12,6 +13,7 @@ import {
   listTrades,
   placeOrder,
   processOpenOrders,
+  settleExpiredContracts,
   squareOffMarginPositions,
   type Ctx,
   type MarketPort,
@@ -38,10 +40,17 @@ function world(start: Date) {
     "FX:EURJPY": 165,
   };
   const candles: Record<string, Candle[]> = {};
+  const closes: Record<string, number> = {};
   const market: MarketPort = {
     now: () => now,
     async getQuote(symbol) {
       const inst = getInstrument(symbol)!;
+      if (inst.derivative) {
+        // Like the real service: a contract is priced from its underlying's quote.
+        const d = inst.derivative;
+        const uq = await market.getQuote(d.underlying);
+        return deriveContractQuote(symbol, d, getInstrument(d.underlying)!, d.market, uq, marketStatus(inst, now).open);
+      }
       const price = prices[symbol];
       if (!price) throw new Error("no price for " + symbol);
       const q: Quote = {
@@ -63,7 +72,15 @@ function world(start: Date) {
       return q;
     },
     async getMinuteCandles(symbol) {
+      const inst = getInstrument(symbol)!;
+      if (inst.derivative) {
+        const d = inst.derivative;
+        return deriveContractCandles(d, getInstrument(d.underlying)!, d.market, candles[d.underlying] ?? []);
+      }
       return candles[symbol] ?? [];
+    },
+    async getCloseOn(symbol, ymd) {
+      return closes[`${symbol}|${ymd}`] ?? null;
     },
     async getFxRates() {
       return { USD: 1, INR: 1 / prices["FX:USDINR"], JPY: 1 / prices["FX:USDJPY"], CAD: 1 / prices["FX:USDCAD"], CHF: 1 / prices["FX:USDCHF"], GBP: prices["FX:GBPUSD"], AUD: prices["FX:AUDUSD"], NZD: prices["FX:NZDUSD"] };
@@ -72,6 +89,7 @@ function world(start: Date) {
   return {
     market,
     setPrice: (s: string, p: number) => (prices[s] = p),
+    setClose: (symbol: string, ymd: string, p: number) => (closes[`${symbol}|${ymd}`] = p),
     setNow: (d: Date) => (now = d),
     /** Minute candles starting right after the placement time, given as [open, high, low, close]. */
     setCandles(symbol: string, from: Date, ohlc: Array<[number, number, number, number]>) {
@@ -452,5 +470,211 @@ describe("square-off and reset", () => {
     expect(p.funds.cash).toBe(100_000);
     expect((await listTrades(db, u)).length).toBe(0);
     expect((await getAccount(db, u))!.resetCount).toBe(1);
+  });
+});
+
+/* ---------------------------------------------------------- options and futures */
+
+// Wednesday 2026-12-09 05:00 UTC = 10:30 IST: the Indian derivatives market is open, the US market is closed.
+const IN_OPEN = new Date("2026-12-09T05:00:00Z");
+const CALL = "OPT~NSE:RELIANCE~20261229~C~1500";
+const PUT = "OPT~NSE:RELIANCE~20261229~P~1500";
+const FUT = "FUT~NSE:RELIANCE~20261229";
+const LOT = 500; // illustrative lot for Reliance at its reference price
+
+describe("options and futures", () => {
+  // The tests share one database, so remove contract positions and orders left by earlier ones.
+  beforeEach(async () => {
+    await db.query(`delete from orders where symbol like 'OPT~%' or symbol like 'FUT~%'`);
+    await db.query(`delete from positions where symbol like 'OPT~%' or symbol like 'FUT~%'`);
+  });
+  const setup = () => {
+    const w = world(IN_OPEN);
+    return { w, ctx: { db, market: w.market } as Ctx };
+  };
+
+  it("buying a call blocks the premium, not the strike value, and moves with the underlying", async () => {
+    const { w, ctx } = setup();
+    const u = await newUser("INR");
+    const r = await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT });
+    expect(r.ok).toBe(true);
+    let p = (await getPortfolio(ctx, u))!;
+    const pos = p.positions[0];
+    expect(pos.symbol).toBe(CALL);
+    expect(pos.quantity).toBe(LOT);
+    // premium paid per unit is small next to the 1,500 strike; margin is just premium x lot
+    expect(pos.avgPrice).toBeGreaterThan(5);
+    expect(pos.avgPrice).toBeLessThan(150);
+    expect(p.funds.marginUsed).toBeCloseTo(LOT * pos.avgPrice, 0);
+    const before = p.funds.equity;
+    w.setPrice("NSE:RELIANCE", 1560);
+    p = (await getPortfolio(ctx, u))!;
+    expect(p.positions[0].pnl).toBeGreaterThan(0);
+    expect(p.funds.equity).toBeGreaterThan(before);
+  });
+
+  it("quantity must be whole lots", async () => {
+    const { ctx } = setup();
+    const u = await newUser("INR");
+    const r = await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: 100 });
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.code).toBe("bad_quantity");
+    expect(r.ok === false && r.error).toContain("lots");
+  });
+
+  it("derivatives are margin only", async () => {
+    const { ctx } = setup();
+    const u = await newUser("INR");
+    const r = await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "delivery", quantity: LOT });
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.code).toBe("bad_product");
+  });
+
+  it("selling a call blocks far more than the premium, and a big short is refused for lack of margin", async () => {
+    const { ctx } = setup();
+    const u = await newUser("INR"); // 10 lakh rupees
+    const one = await placeOrder(ctx, u, { symbol: CALL, side: "sell", type: "market", product: "margin", quantity: LOT });
+    expect(one.ok).toBe(true);
+    const p = (await getPortfolio(ctx, u))!;
+    // 20% of 1,500 less nothing out of the money = 300 per unit, x 500 = 150,000
+    expect(p.funds.marginUsed).toBeCloseTo(LOT * 300, -3);
+    expect(p.funds.marginUsed).toBeGreaterThan(LOT * p.positions[0].avgPrice * 3);
+    // ten more lots would need about 1.5 million rupees of margin
+    const big = await placeOrder(ctx, u, { symbol: CALL, side: "sell", type: "market", product: "margin", quantity: LOT * 10 });
+    expect(big.ok).toBe(false);
+    expect(big.ok === false && big.code).toBe("insufficient_funds");
+  });
+
+  it("a future blocks 18% of its value for a stock and tracks the underlying", async () => {
+    const { w, ctx } = setup();
+    const u = await newUser("INR");
+    expect((await placeOrder(ctx, u, { symbol: FUT, side: "buy", type: "market", product: "margin", quantity: LOT })).ok).toBe(true);
+    let p = (await getPortfolio(ctx, u))!;
+    const px = p.positions[0].avgPrice;
+    expect(px).toBeGreaterThan(1500); // cost of carry
+    expect(p.funds.marginUsed).toBeCloseTo(LOT * px * 0.18, -2);
+    w.setPrice("NSE:RELIANCE", 1530);
+    p = (await getPortfolio(ctx, u))!;
+    expect(p.positions[0].pnl).toBeGreaterThan(LOT * 25); // about 30 a unit, less the spread
+    expect(p.positions[0].pnl).toBeLessThan(LOT * 31);
+  });
+
+  it("is refused outside Indian derivatives hours", async () => {
+    const w = world(US_OPEN); // 21:30 IST
+    const ctx: Ctx = { db, market: w.market };
+    const u = await newUser("INR");
+    const r = await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT });
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.code).toBe("market_closed");
+  });
+
+  it("refuses a strike far from the price when opening, and an expired contract", async () => {
+    const { w, ctx } = setup();
+    const u = await newUser("INR");
+    const far = await placeOrder(ctx, u, { symbol: "OPT~NSE:RELIANCE~20261229~C~3000", side: "buy", type: "market", product: "margin", quantity: LOT });
+    expect(far.ok).toBe(false);
+    expect(far.ok === false && far.code).toBe("strike_far");
+    w.setNow(new Date("2026-12-29T09:00:00Z")); // 14:30 IST, an hour before the close: still tradable
+    expect((await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT })).ok).toBe(true);
+    w.setNow(new Date("2026-12-29T10:05:00Z")); // after the cash close on expiry day
+    const late = await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT });
+    expect(late.ok).toBe(false);
+    expect(late.ok === false && late.code).toBe("expired");
+  });
+
+  it("a US option is a 100-share contract with a per-contract fee", async () => {
+    const w = world(US_OPEN);
+    const ctx: Ctx = { db, market: w.market };
+    const u = await newUser("USD");
+    const sym = "OPT~NASDAQ:AAPL~20261218~C~200";
+    expect((await placeOrder(ctx, u, { symbol: sym, side: "buy", type: "market", product: "margin", quantity: 50 })).ok).toBe(false);
+    const r = await placeOrder(ctx, u, { symbol: sym, side: "buy", type: "market", product: "margin", quantity: 200 });
+    expect(r.ok).toBe(true);
+    const trade = (await listTrades(db, u))[0];
+    expect(trade.quantity).toBe(200);
+    expect(trade.fees).toBeCloseTo(0.65 * 2, 4); // two contracts, no tax on a buy
+  });
+
+  describe("expiry settlement", () => {
+    const AFTER_CLOSE = new Date("2026-12-29T11:00:00Z"); // an hour after the 15:30 IST close
+
+    it("settles a long call that finished in the money, taxes the exercise, and releases the margin", async () => {
+      const { w, ctx } = setup();
+      const u = await newUser("INR");
+      await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT });
+      const paid = (await getPortfolio(ctx, u))!.positions[0].avgPrice;
+      w.setNow(AFTER_CLOSE);
+      w.setClose("NSE:RELIANCE", "20261229", 1560);
+      const r = await settleExpiredContracts(ctx);
+      expect(r.settled).toBe(1);
+      const p = (await getPortfolio(ctx, u))!;
+      expect(p.positions).toHaveLength(0);
+      expect(p.funds.marginUsed).toBe(0);
+      const t = (await listTrades(db, u)).find((x) => x.note?.startsWith("Expired"))!;
+      expect(t.side).toBe("sell");
+      expect(t.price).toBe(60); // intrinsic value: 1,560 - 1,500
+      expect(t.note).toContain("1560");
+      expect(t.fees).toBeCloseTo(LOT * 60 * 0.0015, 2); // tax on exercise, no brokerage
+      expect(t.realizedPnl).toBeCloseTo(LOT * (60 - paid), 1);
+    });
+
+    it("a short put that expires out of the money keeps the whole premium, with no charges", async () => {
+      const { w, ctx } = setup();
+      const u = await newUser("INR");
+      await placeOrder(ctx, u, { symbol: PUT, side: "sell", type: "market", product: "margin", quantity: LOT });
+      const got = (await getPortfolio(ctx, u))!.positions[0].avgPrice;
+      w.setNow(AFTER_CLOSE);
+      w.setClose("NSE:RELIANCE", "20261229", 1560);
+      expect((await settleExpiredContracts(ctx)).settled).toBe(1);
+      const t = (await listTrades(db, u)).find((x) => x.note?.startsWith("Expired"))!;
+      expect(t.price).toBe(0);
+      expect(t.fees).toBe(0);
+      expect(t.realizedPnl).toBeCloseTo(LOT * got, 1);
+    });
+
+    it("a future settles at the underlying's closing price", async () => {
+      const { w, ctx } = setup();
+      const u = await newUser("INR");
+      await placeOrder(ctx, u, { symbol: FUT, side: "sell", type: "market", product: "margin", quantity: LOT });
+      const entry = (await getPortfolio(ctx, u))!.positions[0].avgPrice;
+      w.setNow(AFTER_CLOSE);
+      w.setClose("NSE:RELIANCE", "20261229", 1480);
+      await settleExpiredContracts(ctx);
+      const t = (await listTrades(db, u)).find((x) => x.note?.startsWith("Expired"))!;
+      expect(t.side).toBe("buy");
+      expect(t.price).toBe(1480);
+      expect(t.realizedPnl).toBeCloseTo(LOT * (entry - 1480), 1); // a short gains when the price falls
+    });
+
+    it("waits for the close, never settles early, and runs only once", async () => {
+      const { w, ctx } = setup();
+      const u = await newUser("INR");
+      await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT });
+      w.setNow(new Date("2026-12-29T10:10:00Z")); // closed, but inside the 20-minute wait
+      w.setClose("NSE:RELIANCE", "20261229", 1560);
+      expect((await settleExpiredContracts(ctx)).settled).toBe(0);
+      w.setNow(AFTER_CLOSE); // close not published yet
+      const lateCtx: Ctx = { db, market: { ...w.market, getCloseOn: async () => null } };
+      const pend = await settleExpiredContracts(lateCtx);
+      expect(pend).toMatchObject({ settled: 0, pending: 1 });
+      expect((await getPortfolio(ctx, u))!.positions).toHaveLength(1);
+      expect((await settleExpiredContracts(ctx)).settled).toBe(1);
+      expect((await settleExpiredContracts(ctx)).settled).toBe(0);
+    });
+
+    it("cancels orders still waiting on the contract", async () => {
+      const { w, ctx } = setup();
+      const u = await newUser("INR");
+      await placeOrder(ctx, u, { symbol: CALL, side: "buy", type: "market", product: "margin", quantity: LOT });
+      const paid = (await getPortfolio(ctx, u))!.positions[0].avgPrice;
+      const lim = await placeOrder(ctx, u, { symbol: CALL, side: "sell", type: "limit", product: "margin", quantity: LOT, limitPrice: Math.round(paid * 130) / 100 });
+      expect(lim.ok).toBe(true);
+      w.setNow(AFTER_CLOSE);
+      w.setClose("NSE:RELIANCE", "20261229", 1560);
+      const r = await settleExpiredContracts(ctx);
+      expect(r.cancelledOrders).toBe(1);
+      const open = (await listOrders(db, u)).filter((o) => o.status === "open");
+      expect(open).toHaveLength(0);
+    });
   });
 });

@@ -33,6 +33,8 @@ const VOLATILITY: Record<AssetClass, number> = {
   forex: 0.0003,
   commodity: 0.0009,
   index: 0.0005,
+  option: 0,
+  future: 0,
 };
 
 const VOLUME_PER_MINUTE: Record<AssetClass, number> = {
@@ -42,6 +44,8 @@ const VOLUME_PER_MINUTE: Record<AssetClass, number> = {
   forex: 400000,
   commodity: 800,
   index: 0,
+  option: 0,
+  future: 0,
 };
 
 const smooth = (x: number) => x * x * (3 - 2 * x);

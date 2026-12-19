@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { currencySymbol, formatPrice } from "@/lib/format";
 import { useT, type MsgKey } from "@/lib/i18n";
 import { CLASS_RULES, leverageFor, productsFor, type OrderType, type Product, type Side } from "@/lib/engine/rules";
+import { expiryLabel, marginPerUnit } from "@/lib/market/derivatives";
 import { getInstrument } from "@/lib/market/instruments";
 import type { Quote } from "@/lib/market/types";
 import { apiSend } from "./api-client";
@@ -33,7 +34,9 @@ export function OrderTicket({ symbol, side: initialSide, onClose, onPlaced }: Pr
   const [side, setSide] = useState<Side>(initialSide);
   const [product, setProduct] = useState<Product>(products[0] ?? "delivery");
   const [type, setType] = useState<OrderType>("market");
-  const [qty, setQty] = useState(inst ? String(inst.qtyStep) : "1");
+  // Derivatives are ordered in lots; everything else in units.
+  const deriv = inst?.derivative;
+  const [qty, setQty] = useState(inst && !inst.derivative ? String(inst.qtyStep) : "1");
   const [limit, setLimit] = useState("");
   const [trigger, setTrigger] = useState("");
   const [bracket, setBracket] = useState(false);
@@ -56,16 +59,24 @@ export function OrderTicket({ symbol, side: initialSide, onClose, onPlaced }: Pr
   const needsLimit = type === "limit" || type === "stop_limit";
   const needsTrigger = type === "stop" || type === "stop_limit";
   const canBracket = product === "margin" && (type === "market" || type === "limit");
-  const qtyN = num(qty);
+  const qtyInput = num(qty);
+  const lotSize = inst.qtyStep;
+  const qtyN = qtyInput === null ? null : deriv ? qtyInput * lotSize : qtyInput;
   const refPrice = (needsLimit ? num(limit) : needsTrigger ? num(trigger) : null) ?? quote?.price ?? null;
   const value = qtyN !== null && refPrice !== null ? qtyN * refPrice : null;
   const sym = currencySymbol(inst.quoteCurrency);
+  const underlying = deriv ? getInstrument(deriv.underlying) : undefined;
+  const marginEst =
+    deriv && underlying && qtyN !== null && refPrice !== null && quote?.underlyingPrice !== undefined
+      ? qtyN * marginPerUnit(deriv, underlying, side, refPrice, quote.underlyingPrice)
+      : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     setError(null);
-    if (qtyN === null || qtyN <= 0) return setError(t("term.ticket.qty"));
+    if (qtyInput === null || qtyN === null || qtyN <= 0) return setError(t("term.ticket.qty"));
+    if (deriv && !Number.isInteger(qtyInput)) return setError(t("term.ticket.wholeLots"));
     const body: Record<string, unknown> = { symbol, side, type, product, quantity: qtyN };
     if (needsLimit) body.limitPrice = num(limit);
     if (needsTrigger) body.triggerPrice = num(trigger);
@@ -139,9 +150,11 @@ export function OrderTicket({ symbol, side: initialSide, onClose, onPlaced }: Pr
 
         <div className="grid grid-cols-2 gap-2">
           <div className={needsLimit || needsTrigger ? "" : "col-span-2"}>
-            <label htmlFor="t-qty" className={label}>{t("term.ticket.qty")}</label>
-            <input id="t-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={field} />
-            <p className="mt-1 text-[11px] text-faint">{t("term.ticket.lot", { n: inst.qtyStep })}</p>
+            <label htmlFor="t-qty" className={label}>{deriv ? t("term.ticket.lots") : t("term.ticket.qty")}</label>
+            <input id="t-qty" inputMode={deriv ? "numeric" : "decimal"} value={qty} onChange={(e) => setQty(e.target.value)} className={field} />
+            <p className="mt-1 text-[11px] text-faint">
+              {deriv ? t("term.ticket.lotInfo", { n: lotSize, total: qtyN === null ? "–" : String(qtyN) }) : t("term.ticket.lot", { n: inst.qtyStep })}
+            </p>
           </div>
           {needsLimit && (
             <div>
@@ -182,8 +195,17 @@ export function OrderTicket({ symbol, side: initialSide, onClose, onPlaced }: Pr
           <span className="text-muted">{t("term.ticket.est")}</span>
           <span className="num font-medium">{value !== null ? `${sym}${formatPrice(value, 2)}` : "–"}</span>
         </div>
+        {deriv && (
+          <div className="flex items-center justify-between rounded-md bg-raised px-3 py-2 text-sm">
+            <span className="text-muted">{t("term.ticket.margin")}</span>
+            <span className="num font-medium" data-testid="ticket-margin">{marginEst !== null ? `${sym}${formatPrice(marginEst, 2)}` : "–"}</span>
+          </div>
+        )}
 
         <ul className="flex flex-col gap-1 text-xs text-muted">
+          {deriv && <li>{t("term.ticket.deriv.model")}</li>}
+          {deriv && <li>{t("term.ticket.deriv.expiry", { date: expiryLabel(deriv.expiry) })}</li>}
+          {deriv && (deriv.kind === "future" || side === "sell") && <li className="text-amber">{t("term.ticket.deriv.risk")}</li>}
           {lev > 1 && <li>{t("term.ticket.leverage", { n: CLASS_RULES[inst.class].leverage })}</li>}
           {quote && quote.source === "demo" ? <li>{t("term.ticket.demo")}</li> : quote ? <li>{t("term.ticket.delayed", { n: quote.delayMin })}</li> : null}
           {quote && !quote.marketOpen && <li className="text-amber">{quote.marketNote ? `${t("term.holiday", { name: quote.marketNote })}. ` : ""}{t("term.ticket.closedNote")}</li>}

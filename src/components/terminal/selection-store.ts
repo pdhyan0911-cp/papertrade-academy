@@ -1,5 +1,8 @@
 /** The instrument shown on the chart, remembered in this browser. */
 const KEY = "pt_selected_v1";
+const LISTED = /^[A-Z0-9_-]+:[A-Z0-9._-]+$/;
+// Option and future contracts, for example OPT~NSE:RELIANCE~20261229~C~1500 or FUT~NSE:RELIANCE~20261229.
+const CONTRACT = /^(OPT|FUT)~[A-Z0-9_-]+:[A-Z0-9._-]+~\d{8}(~[CP]~\d+(\.\d+)?)?$/;
 const listeners = new Set<() => void>();
 let current: string | null = null;
 
@@ -13,7 +16,7 @@ function read(): string | null {
 
 export function getSelected(fallback: string): string {
   if (current === null) current = read();
-  return current && /^[A-Z0-9_-]+:[A-Z0-9._-]+$/.test(current) ? current : fallback;
+  return current && (LISTED.test(current) || CONTRACT.test(current)) ? current : fallback;
 }
 
 export function setSelected(symbol: string): void {

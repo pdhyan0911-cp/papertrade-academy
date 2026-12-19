@@ -10,6 +10,7 @@ import { formatPrice } from "@/lib/format";
 import { useT, type MsgKey } from "@/lib/i18n";
 import { INSTRUMENTS, getInstrument } from "@/lib/market/instruments";
 import type { AssetClass, Quote, WalletCurrency } from "@/lib/market/types";
+import { TradeChain } from "@/components/options/trade-chain";
 import { PRESETS, analyse, buildPreset, greeks, payoffAtExpiry, payoffToday, price, strikesAround, type Leg, type LegSide, type OptionType, type PresetId } from "@/lib/options";
 
 const GROUPS: AssetClass[] = ["index", "equity_in", "equity_us", "crypto"];
@@ -72,7 +73,7 @@ export function OptionsExplorer({ currency }: { currency: WalletCurrency }) {
   const [days, setDays] = useState(30);
   const [vol, setVol] = useState(DEFAULT_VOL.index);
   const [rate, setRate] = useState(currency === "INR" ? 6.5 : 4.5);
-  const [tab, setTab] = useState<"chain" | "strategy">("chain");
+  const [tab, setTab] = useState<"chain" | "strategy" | "trade">("chain");
   const [legs, setLegs] = useState<LegState[] | null>(null);
 
   const inst = getInstrument(symbol)!;
@@ -137,58 +138,64 @@ export function OptionsExplorer({ currency }: { currency: WalletCurrency }) {
       <h1 className="text-2xl font-semibold tracking-tight">{t("opt.title")}</h1>
       <p className="mt-2 rounded-md border border-amber/60 bg-panel px-3 py-2 text-[13px] leading-snug">{t("opt.warn")}</p>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <label className={cn(label, "col-span-2 sm:col-span-1")}>
-          {t("opt.underlying")}
-          <select value={symbol} onChange={(e) => changeUnderlying(e.target.value)} className={field} data-testid="opt-underlying">
-            {GROUPS.map((g) => (
-              <optgroup key={g} label={t(`opt.group.${g}` as MsgKey)}>
-                {INSTRUMENTS.filter((i) => i.class === g && (g !== "crypto" || ["BTC/USD", "ETH/USD", "SOL/USD"].includes(i.ticker))).map((i) => (
-                  <option key={i.symbol} value={i.symbol}>
-                    {i.ticker}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
-          {t("opt.expiry")}
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className={field}
-            data-testid="opt-days"
-          >
-            {EXPIRIES.map((d) => (
-              <option key={d} value={d}>
-                {t("opt.days", { n: d })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
-          {t("opt.vol")}
-          <input type="number" inputMode="decimal" min={1} max={300} step={1} value={vol} onChange={(e) => setVol(num(e.target.value, 1, 300, vol))} className={cn(field, "num")} data-testid="opt-vol" />
-        </label>
-        <label className={label}>
-          {t("opt.rate")}
-          <input type="number" inputMode="decimal" min={0} max={20} step={0.25} value={rate} onChange={(e) => setRate(num(e.target.value, 0, 20, rate))} className={cn(field, "num")} data-testid="opt-rate" />
-        </label>
-      </div>
-
-      <p className="num mt-3 text-sm" data-testid="opt-spot">
-        <span className="text-muted">{t("opt.spot")}: </span>
-        {spot === null ? t("opt.loading") : <strong>{fmt(spot)}</strong>} <span className="text-faint">({inst.name})</span>
-      </p>
-
       <div className="mt-4 flex gap-2" role="group">
-        {(["chain", "strategy"] as const).map((k) => (
-          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={tabBtn(tab === k)}>
-            {t(k === "chain" ? "opt.tab.chain" : "opt.tab.strategy")}
+        {(["chain", "strategy", "trade"] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={tabBtn(tab === k)} data-testid={`tab-${k}`}>
+            {t(k === "chain" ? "opt.tab.chain" : k === "strategy" ? "opt.tab.strategy" : "opt.tab.trade")}
           </button>
         ))}
       </div>
+
+      {tab !== "trade" && (
+        <>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <label className={cn(label, "col-span-2 sm:col-span-1")}>
+            {t("opt.underlying")}
+            <select value={symbol} onChange={(e) => changeUnderlying(e.target.value)} className={field} data-testid="opt-underlying">
+              {GROUPS.map((g) => (
+                <optgroup key={g} label={t(`opt.group.${g}` as MsgKey)}>
+                  {INSTRUMENTS.filter((i) => i.class === g && (g !== "crypto" || ["BTC/USD", "ETH/USD", "SOL/USD"].includes(i.ticker))).map((i) => (
+                    <option key={i.symbol} value={i.symbol}>
+                      {i.ticker}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label className={label}>
+            {t("opt.expiry")}
+            <select
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value))}
+              className={field}
+              data-testid="opt-days"
+            >
+              {EXPIRIES.map((d) => (
+                <option key={d} value={d}>
+                  {t("opt.days", { n: d })}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={label}>
+            {t("opt.vol")}
+            <input type="number" inputMode="decimal" min={1} max={300} step={1} value={vol} onChange={(e) => setVol(num(e.target.value, 1, 300, vol))} className={cn(field, "num")} data-testid="opt-vol" />
+          </label>
+          <label className={label}>
+            {t("opt.rate")}
+            <input type="number" inputMode="decimal" min={0} max={20} step={0.25} value={rate} onChange={(e) => setRate(num(e.target.value, 0, 20, rate))} className={cn(field, "num")} data-testid="opt-rate" />
+          </label>
+        </div>
+
+        <p className="num mt-3 text-sm" data-testid="opt-spot">
+          <span className="text-muted">{t("opt.spot")}: </span>
+          {spot === null ? t("opt.loading") : <strong>{fmt(spot)}</strong>} <span className="text-faint">({inst.name})</span>
+        </p>
+        </>
+      )}
+
+      {tab === "trade" && <TradeChain currency={currency} />}
 
       {tab === "chain" && (
         <section className="mt-4" aria-label={t("opt.tab.chain")}>

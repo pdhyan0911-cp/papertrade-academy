@@ -5,7 +5,7 @@ import { getCandles } from "@/lib/market/service";
 import { INTERVAL_SECONDS, type Interval } from "@/lib/market/types";
 
 const query = z.object({
-  symbol: z.string().min(1).max(40),
+  symbol: z.string().min(1).max(60),
   interval: z.enum(Object.keys(INTERVAL_SECONDS) as [Interval, ...Interval[]]).default("1d"),
   limit: z.coerce.number().int().min(10).max(700).default(300),
 });
