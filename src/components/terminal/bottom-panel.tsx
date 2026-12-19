@@ -5,6 +5,7 @@ import { deleteAccountFormAction } from "@/lib/auth/actions";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatPrice, formatQty } from "@/lib/format";
 import { useT, type MsgKey } from "@/lib/i18n";
+import { explainRejection, explainTrade, feesTurnedLoss } from "@/lib/explain";
 import { getInstrument } from "@/lib/market/instruments";
 import type { OrderRow, Portfolio, PositionView, TradeRow } from "@/lib/engine/types";
 import type { WalletCurrency } from "@/lib/market/types";
@@ -197,6 +198,13 @@ function Orders({ orders, onCancel, onSelect }: Props) {
                   {t(`term.status.${o.status}` as MsgKey)}
                 </span>
                 {o.rejectReason && <span className="mt-0.5 block max-w-64 whitespace-normal text-xs text-muted">{o.rejectReason}</span>}
+                {explainRejection(o.rejectReason) && (
+                  <details className="mt-1 max-w-72 whitespace-normal text-xs" data-testid="why">
+                    <summary className="cursor-pointer text-accent">{t("ex.why")}</summary>
+                    <p className="mt-1 leading-snug text-muted">{t(`ex.rej.${explainRejection(o.rejectReason)}` as MsgKey)}</p>
+                    <p className="mt-1 text-[11px] text-faint">{t("ex.label")}</p>
+                  </details>
+                )}
               </td>
               <td className={cn(td, "text-right")}>
                 {o.status === "open" && (
@@ -210,6 +218,20 @@ function Orders({ orders, onCancel, onSelect }: Props) {
         })}
       </tbody>
     </table>
+  );
+}
+
+function TradeWhy({ trade, currency }: { trade: { realizedPnl: number; fees: number }; currency: WalletCurrency }) {
+  const t = useT();
+  const e = explainTrade(trade);
+  const vars = { gross: formatMoney(e.gross, currency, { sign: true }), fees: formatMoney(e.fees, currency), net: formatMoney(e.net, currency, { sign: true }) };
+  return (
+    <details className="mt-1 max-w-72 whitespace-normal text-xs" data-testid="trade-why">
+      <summary className="cursor-pointer text-accent">{t("ex.how")}</summary>
+      <p className="mt-1 leading-snug text-muted">{t(`ex.trade.${e.kind}` as MsgKey, vars)}</p>
+      {feesTurnedLoss(e) && <p className="mt-1 leading-snug text-amber">{t("ex.trade.feeLoss")}</p>}
+      <p className="mt-1 text-[11px] leading-snug text-faint">{t("ex.trade.how")} {t("ex.label")}</p>
+    </details>
   );
 }
 
@@ -240,6 +262,7 @@ function Trades({ trades, currency, onSelect }: Props) {
                 <button type="button" className="font-medium hover:underline" onClick={() => onSelect(r.symbol)}>
                   {inst?.ticker ?? r.symbol}
                 </button>
+                <TradeWhy trade={r} currency={currency} />
               </td>
               <td className={td}>
                 <SideBadge side={r.side} label={r.side === "buy" ? t("term.buy") : t("term.sell")} />

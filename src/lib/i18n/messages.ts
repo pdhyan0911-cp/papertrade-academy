@@ -1,6 +1,7 @@
 import { auth } from "./messages/auth";
 import { chart } from "./messages/chart";
 import { common } from "./messages/common";
+import { explain } from "./messages/explain";
 import { learn } from "./messages/learn";
 import { options } from "./messages/options";
 import { screener } from "./messages/screener";
@@ -14,6 +15,7 @@ import { terminal } from "./messages/terminal";
  */
 const en = {
   ...common.en,
+  ...explain.en,
   ...auth.en,
   ...chart.en,
   ...learn.en,
@@ -26,6 +28,7 @@ const en = {
 
 const hi: Record<keyof typeof en, string> = {
   ...common.hi,
+  ...explain.hi,
   ...auth.hi,
   ...chart.hi,
   ...learn.hi,
