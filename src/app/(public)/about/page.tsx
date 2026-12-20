@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ProsePage } from "@/components/site/prose";
+import { Contact, ProsePage } from "@/components/site/prose";
 import { pageMeta } from "@/lib/seo";
+import { OWNER_NAME } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({
   title: "About PaperTrade Academy",
@@ -56,6 +57,13 @@ export default function AboutPage() {
         <li>Chart layouts, drawings and your course progress are saved in your browser only, so they do not follow you to another device.</li>
         <li>The menus are available in English and Hindi. The lessons are in English.</li>
       </ul>
+
+      <h2>Who runs this and how to reach us</h2>
+      <p>
+        {OWNER_NAME ? `PaperTrade Academy is built and run by ${OWNER_NAME}, as an independent project. ` : "PaperTrade Academy is an independent project. "}
+        Lessons are written for beginners, checked against how the simulator actually behaves, and corrected when a mistake is found. To report an error, ask a question or give
+        feedback, write to <Contact />.
+      </p>
 
       <h2>Read the fine print</h2>
       <p>

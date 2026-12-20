@@ -3,10 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DoneButton } from "@/components/learn/progress-widgets";
 import { BackLink, LessonBody } from "@/components/learn/lesson-body";
+import { AdSenseScript } from "@/components/site/adsense";
+import { JsonLd } from "@/components/site/json-ld";
 import { T } from "@/components/t";
 import { buttonClass } from "@/components/ui";
-import { pageMeta } from "@/lib/seo";
-import { LESSONS, lessonBySlug, levelById, neighbours } from "@/lib/learn/curriculum";
+import { articleLd, breadcrumbLd, graph, pageMeta } from "@/lib/seo";
+import { LESSONS, lessonBySlug, lessonWordCount, levelById, neighbours } from "@/lib/learn/curriculum";
 
 export const dynamicParams = false;
 
@@ -30,6 +32,16 @@ export default async function LessonPage(props: PageProps<"/learn/[slug]">) {
 
   return (
     <article className="mx-auto max-w-2xl px-4 pt-8 sm:px-5 sm:pt-12">
+      <AdSenseScript />
+      <JsonLd
+        data={graph(
+          articleLd({ title: lesson.title, description: lesson.summary, path: `/learn/${lesson.slug}`, section: level.title, words: lessonWordCount(lesson) }),
+          breadcrumbLd([
+            { name: "Course", path: "/learn" },
+            { name: lesson.title, path: `/learn/${lesson.slug}` },
+          ]),
+        )}
+      />
       <BackLink href="/learn">
         <T k="learn.backToCourse" />
       </BackLink>

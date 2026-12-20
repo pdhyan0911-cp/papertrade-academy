@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEVELS, LESSONS, lessonsInLevel, totalMinutes } from "@/lib/learn/curriculum";
+import { PATTERNS } from "@/lib/learn/patterns";
 import { LessonTick, LevelProgress, QuizBest } from "@/components/learn/progress-widgets";
 import { EnglishOnlyNote, T } from "@/components/t";
-import { pageMeta } from "@/lib/seo";
+import { JsonLd } from "@/components/site/json-ld";
+import { courseLd, graph, pageMeta } from "@/lib/seo";
 import { buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = pageMeta({
@@ -16,6 +18,15 @@ export const metadata: Metadata = pageMeta({
 export default function LearnPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 pt-10 sm:px-5 sm:pt-14">
+      <JsonLd
+        data={graph(
+          courseLd({
+            name: "Learn trading from zero to advanced",
+            description: "A free beginner trading course in six levels: how markets work, charts, candlestick patterns, indicators, risk management and options basics.",
+            path: "/learn",
+          }),
+        )}
+      />
       <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
         <T k="learn.title" />
       </h1>
@@ -23,7 +34,7 @@ export default function LearnPage() {
         <T k="learn.lead" />
       </p>
       <p className="num mt-3 text-[13px] text-faint">
-        <T k="learn.stats" vars={{ lessons: LESSONS.length, hours: Math.round((totalMinutes() / 60) * 10) / 10, patterns: 24 }} />
+        <T k="learn.stats" vars={{ lessons: LESSONS.length, hours: Math.round((totalMinutes() / 60) * 10) / 10, patterns: PATTERNS.length }} />
       </p>
 
       <EnglishOnlyNote />

@@ -41,6 +41,15 @@ Never paste secret keys into chat, issues or code. Put them only in Vercel and G
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
+## Search and ads
+
+- **Search engines**: the site ships a sitemap, `robots.txt`, `llms.txt` (a plain-text map for AI assistants), canonical links, share images and structured data (Article, Course, breadcrumbs). After you deploy, open Google Search Console, add your site (a domain you own verifies by DNS; a `.vercel.app` address verifies with the HTML tag value in `NEXT_PUBLIC_GSC_VERIFICATION`), then submit `/sitemap.xml`. Indexing takes days to weeks. A new site will not rank for a hard phrase like "paper trading" for a long time, so expect your own name and long, specific questions (for example a candlestick pattern name) to show up first. Nobody can guarantee a place in AI answers; being indexed, clear and factual is what helps.
+- **Google AdSense is OFF by default.** With `NEXT_PUBLIC_ADSENSE_CLIENT` empty, no ad code loads anywhere. Before you turn it on, know three things:
+  1. AdSense will not approve a `*.vercel.app` address. You need a domain you own (a `.com` is about $10 a year).
+  2. Vercel's free Hobby plan is for non-commercial use, and ads are commercial. Ads need Vercel Pro (about $20 a month) or another host that allows them.
+  3. New sites are often refused for "low value content" or for being too new. There is no guarantee, and a small site earns very little. Reapply after improving the site, no sooner than the weeks Google suggests.
+  When approved: set `NEXT_PUBLIC_ADSENSE_CLIENT` to your `ca-pub-...` ID in Vercel and redeploy. That adds the verification tag, serves `/ads.txt`, loads ads only on lessons, pattern pages and market guides (never the terminal, sign-in or legal pages) and switches on the ad section of the privacy policy. In AdSense, Privacy and messaging, turn on Google's free consent message for the EEA, UK and Switzerland.
+
 ## Known limits
 
 - Vercel Hobby is for non-commercial use.

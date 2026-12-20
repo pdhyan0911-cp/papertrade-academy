@@ -30,4 +30,15 @@ export function neighbours(slug: string): { prev?: Lesson; next?: Lesson } {
   return { prev: i > 0 ? LESSONS[i - 1] : undefined, next: i >= 0 ? LESSONS[i + 1] : undefined };
 }
 
+/** Words of readable text in a lesson: summary plus every paragraph, heading, list item and callout. */
+export function lessonWordCount(l: Lesson): number {
+  const texts: string[] = [l.summary];
+  for (const b of l.blocks) {
+    if (b.t === "p" || b.t === "h") texts.push(b.text);
+    else if (b.t === "ul") texts.push(...b.items);
+    else if (b.t === "note") texts.push(b.title, b.text);
+  }
+  return texts.join(" ").split(/\s+/).filter(Boolean).length;
+}
+
 export const totalMinutes = () => LESSONS.reduce((sum, l) => sum + l.minutes, 0);

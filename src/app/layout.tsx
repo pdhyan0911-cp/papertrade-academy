@@ -14,8 +14,7 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./globals.css";
 import { Providers } from "@/components/providers";
-
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://papertrade-academy.vercel.app";
+import { ADSENSE_CLIENT, GSC_VERIFICATION, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -42,6 +41,9 @@ export const metadata: Metadata = {
       "Practice stocks, crypto, forex and options with virtual money on delayed real prices.",
   },
   robots: { index: true, follow: true },
+  // Proof of ownership for Google. Both are empty (and emit nothing) until the owner sets them.
+  verification: GSC_VERIFICATION ? { google: GSC_VERIFICATION } : undefined,
+  other: ADSENSE_CLIENT ? { "google-adsense-account": ADSENSE_CLIENT } : undefined,
 };
 
 export const viewport: Viewport = {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FxSessions } from "@/components/site/fx-sessions";
+import { AdSenseScript } from "@/components/site/adsense";
 import { JsonLd } from "@/components/site/json-ld";
 import { EnglishOnlyNote, T } from "@/components/t";
 import { buttonClass } from "@/components/ui";
@@ -69,6 +70,7 @@ export default async function MarketPage({ params }: PageProps<"/markets/[slug]"
 
   return (
     <div className="mx-auto max-w-3xl px-4 pt-10 sm:px-5 sm:pt-14">
+      <AdSenseScript />
       <JsonLd
         data={{
           "@context": "https://schema.org",

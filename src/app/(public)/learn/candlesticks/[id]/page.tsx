@@ -4,10 +4,12 @@ import { notFound } from "next/navigation";
 import { BackLink } from "@/components/learn/lesson-body";
 import { BiasTag, PatternCard } from "@/components/learn/pattern-card";
 import { CandleIllustration } from "@/components/learn/candle-illustration";
+import { AdSenseScript } from "@/components/site/adsense";
+import { JsonLd } from "@/components/site/json-ld";
 import { T } from "@/components/t";
 import { buttonClass } from "@/components/ui";
 import type { MsgKey } from "@/lib/i18n";
-import { pageMeta } from "@/lib/seo";
+import { articleLd, breadcrumbLd, graph, pageMeta } from "@/lib/seo";
 import { PATTERNS, patternFromSlug, patternSlug } from "@/lib/learn/patterns";
 
 export const dynamicParams = false;
@@ -46,6 +48,22 @@ export default async function PatternPage(props: PageProps<"/learn/candlesticks/
 
   return (
     <article className="mx-auto max-w-2xl px-4 pt-8 sm:px-5 sm:pt-12">
+      <AdSenseScript />
+      <JsonLd
+        data={graph(
+          articleLd({
+            title: `${def.name} candlestick pattern`,
+            description: def.summary,
+            path: `/learn/candlesticks/${patternSlug(def.id)}`,
+            section: "Candlestick patterns",
+          }),
+          breadcrumbLd([
+            { name: "Course", path: "/learn" },
+            { name: "Candlestick patterns", path: "/learn/candlesticks" },
+            { name: def.name, path: `/learn/candlesticks/${patternSlug(def.id)}` },
+          ]),
+        )}
+      />
       <BackLink href="/learn/candlesticks">
         <T k="learn.patterns.title" />
       </BackLink>

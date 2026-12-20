@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BackLink } from "@/components/learn/lesson-body";
 import { PatternCard } from "@/components/learn/pattern-card";
 import { QuizBest } from "@/components/learn/progress-widgets";
+import { AdSenseScript } from "@/components/site/adsense";
 import { T } from "@/components/t";
 import { buttonClass } from "@/components/ui";
 import { pageMeta } from "@/lib/seo";
@@ -20,6 +21,7 @@ const FAMILIES = [1, 2, 3] as const;
 export default function PatternLibraryPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 pt-8 sm:px-5 sm:pt-12">
+      <AdSenseScript />
       <BackLink href="/learn">
         <T k="learn.backToCourse" />
       </BackLink>

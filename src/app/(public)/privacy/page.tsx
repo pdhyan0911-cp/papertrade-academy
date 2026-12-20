@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Contact, ProsePage } from "@/components/site/prose";
 import { pageMeta } from "@/lib/seo";
-import { LEGAL_UPDATED } from "@/lib/site";
+import { ADSENSE_CLIENT, LEGAL_UPDATED } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({
   title: "Privacy policy",
@@ -42,10 +42,27 @@ export default function PrivacyPage() {
       </p>
 
       <h2>Cookies and tracking</h2>
-      <p>
-        We use only the cookies needed to keep you signed in. We do not use advertising cookies, and the site does not currently use analytics or tracking tools. Fonts are
-        served from our own site, not from a font provider.
-      </p>
+      {ADSENSE_CLIENT ? (
+        <>
+          <p>
+            The terminal and your account use only the cookies needed to keep you signed in. The site does not use analytics tools. Fonts are served from our own site, not from a
+            font provider.
+          </p>
+          <p>
+            Our public learning pages (the lessons, the candlestick library and the market guides) show ads served by Google AdSense. Google and its advertising partners may use
+            cookies or similar technology to show and measure ads, including ads based on your earlier visits to this and other sites. Where the law requires it, for example in the
+            European Economic Area, the United Kingdom and Switzerland, a consent message asks for your choice first, and you can change it later. You can manage how Google
+            personalises ads at <a href="https://adssettings.google.com">adssettings.google.com</a>, and read how Google uses data from sites that use its services at{" "}
+            <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>. No ads are shown in the terminal, on sign-in
+            pages or on these legal pages.
+          </p>
+        </>
+      ) : (
+        <p>
+          We use only the cookies needed to keep you signed in. We do not use advertising cookies, and the site does not currently use analytics or tracking tools. Fonts are
+          served from our own site, not from a font provider.
+        </p>
+      )}
 
       <h2>Why we use your data</h2>
       <p>
