@@ -46,8 +46,22 @@ type YahooChart = {
 };
 
 async function fetchChart(symbol: string, interval: string, range: string) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}&includePrePost=false`;
-  const json = (await fetchJson(url, 7000, { "user-agent": UA })) as YahooChart;
+  const path = `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}&includePrePost=false`;
+  // Yahoo rate limits per address. If one host refuses, the other often answers.
+  let json: YahooChart | undefined;
+  let lastErr: unknown;
+  for (const host of ["query1", "query2"]) {
+    try {
+      json = (await fetchJson(`https://${host}.finance.yahoo.com${path}`, 7000, {
+        "user-agent": UA,
+        "accept-language": "en-US,en;q=0.9",
+      })) as YahooChart;
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!json) throw lastErr instanceof Error ? lastErr : new Error("Yahoo: request failed");
   if (json.chart?.error) throw new Error(`Yahoo: ${json.chart.error.description ?? "error"}`);
   const result = json.chart?.result?.[0];
   if (!result || !result.timestamp || !result.indicators?.quote?.[0]) {
