@@ -3,8 +3,9 @@ import { getInstrument } from "./instruments";
 import { delayMinutes, marketStatus } from "./hours";
 import { demoProvider } from "./providers/demo";
 import { krakenProvider } from "./providers/kraken";
+import { twelveProvider } from "./providers/twelvedata";
 import { yahooProvider } from "./providers/yahoo";
-import type { Provider } from "./providers/types";
+import { FeedSkip, type Provider } from "./providers/types";
 import {
   INTERVAL_SECONDS,
   type Candle,
@@ -52,7 +53,7 @@ export function providerHealth(): Record<string, { ok: boolean; secondsAgo: numb
 }
 
 /** Shared cache with in-flight de-duplication. Serves stale data if a refresh fails. */
-async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>, ttlFor?: (value: T) => number): Promise<T> {
   const now = Date.now();
   const hit = state.cache.get(key) as Entry<T> | undefined;
   if (hit && hit.expires > now) return hit.value;
@@ -60,7 +61,7 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
   if (running) return running;
   const p = load()
     .then((value) => {
-      state.cache.set(key, { value, expires: Date.now() + ttlMs });
+      state.cache.set(key, { value, expires: Date.now() + (ttlFor ? ttlFor(value) : ttlMs) });
       if (state.cache.size > 3000) {
         const t = Date.now() - 600_000;
         for (const [k, e] of state.cache) if (e.expires < t) state.cache.delete(k);
@@ -102,7 +103,10 @@ async function withProviders<T>(
   const chain: Provider[] = [];
   if (mode() !== "demo") {
     if (krakenProvider.supports(inst)) chain.push(krakenProvider);
-    else if (yahooProvider.supports(inst)) chain.push(yahooProvider);
+    else {
+      if (twelveProvider.supports(inst)) chain.push(twelveProvider);
+      if (yahooProvider.supports(inst)) chain.push(yahooProvider);
+    }
   }
   if (mode() !== "real") chain.push(demoProvider);
 
@@ -123,15 +127,34 @@ async function withProviders<T>(
     } catch (err) {
       lastErr = err;
       if (isReal) {
-        recordFail(p.name);
         const message = (err instanceof Error ? err.message : String(err)).slice(0, 200);
         state.health.set(p.name, { ok: false, at: Date.now(), error: message });
-        console.warn(`[market] ${p.name} failed for ${inst.symbol}: ${message}`);
+        // A rate limit or an unsupported symbol is not the provider being unhealthy.
+        if (!(err instanceof FeedSkip)) {
+          recordFail(p.name);
+          console.warn(`[market] ${p.name} failed for ${inst.symbol}: ${message}`);
+        }
       }
     }
   }
   throw lastErr;
 }
+
+/** True when a real feed is expected to serve this instrument, so a demo answer is a temporary miss. */
+function expectsReal(inst: Instrument): boolean {
+  return mode() !== "demo" && (krakenProvider.supports(inst) || twelveProvider.supports(inst) || yahooProvider.supports(inst));
+}
+
+/** Keep real data that expired recently instead of replacing it with demo data after a failed refresh. */
+function keepRealIfStale<T extends { source: DataSource }>(key: string, fresh: T): T {
+  if (fresh.source !== "demo") return fresh;
+  const prior = state.cache.get(key) as Entry<T> | undefined;
+  if (prior && prior.value.source !== "demo" && prior.expires > Date.now() - 1_800_000) return prior.value;
+  return fresh;
+}
+
+/** Slow feeds (Twelve Data's free plan) are cached for minutes. The data is 15 minutes behind anyway. */
+const DEMO_RETRY_MS = 20_000;
 
 type SnapshotData = { minuteCandles: Candle[]; prevClose: number; source: DataSource };
 
@@ -140,12 +163,18 @@ function nowSec(): number {
 }
 
 async function getSnapshot(inst: Instrument): Promise<SnapshotData> {
-  const ttl = inst.class === "crypto" ? 20_000 : 60_000;
-  return cached(`snap|${inst.symbol}`, ttl, async () => {
-    const cutoff = nowSec() - delayMinutes(inst) * 60;
-    const { value, source } = await withProviders(inst, (p) => p.snapshot(inst, cutoff));
-    return { ...value, source };
-  });
+  const ttl = inst.class === "crypto" ? 20_000 : twelveProvider.supports(inst) ? 300_000 : 60_000;
+  const key = `snap|${inst.symbol}`;
+  return cached(
+    key,
+    ttl,
+    async () => {
+      const cutoff = nowSec() - delayMinutes(inst) * 60;
+      const { value, source } = await withProviders(inst, (p) => p.snapshot(inst, cutoff));
+      return keepRealIfStale(key, { ...value, source });
+    },
+    (v) => (v.source === "demo" && expectsReal(inst) ? Math.min(ttl, DEMO_RETRY_MS) : ttl),
+  );
 }
 
 function buildQuote(inst: Instrument, snap: SnapshotData): Quote {
@@ -272,13 +301,22 @@ export async function getCandles(symbol: string, interval: Interval, limit = 300
     return { ...res, candles: deriveContractCandles(d, u, d.market, res.candles) };
   }
   const delay = delayMinutes(inst);
-  const ttl = interval === "1m" ? 30_000 : interval === "1d" || interval === "1w" ? 300_000 : 120_000;
+  const slow = twelveProvider.supports(inst);
+  const ttl = slow
+    ? interval === "1d" || interval === "1w" ? 1_800_000 : 300_000
+    : interval === "1m" ? 30_000 : interval === "1d" || interval === "1w" ? 300_000 : 120_000;
 
-  const raw = await cached(`c|${symbol}|${interval}`, ttl, async () => {
-    const cutoff = nowSec() - delay * 60;
-    const { value, source } = await withProviders(inst, (p) => p.candles(inst, interval, 700, cutoff));
-    return { candles: value, source };
-  });
+  const ckey = `c|${symbol}|${interval}`;
+  const raw = await cached(
+    ckey,
+    ttl,
+    async () => {
+      const cutoff = nowSec() - delay * 60;
+      const { value, source } = await withProviders(inst, (p) => p.candles(inst, interval, 700, cutoff));
+      return keepRealIfStale(ckey, { candles: value, source });
+    },
+    (v) => (v.source === "demo" && expectsReal(inst) ? Math.min(ttl, DEMO_RETRY_MS) : ttl),
+  );
 
   const quote = await getQuote(symbol);
   const cutoff = nowSec() - delay * 60;

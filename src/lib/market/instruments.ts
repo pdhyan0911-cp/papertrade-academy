@@ -52,7 +52,8 @@ const us = (t: string, name: string, sector: string, base: number, exchange: Exc
   make(`${exchange}:${t}`, t, name, "equity_us", exchange, "USD", base, {
     sector,
     decimals: 2,
-    provider: { yahoo: yahoo ?? t },
+    // Twelve Data writes share classes with a dot (BRK.B), Yahoo with a dash (BRK-B).
+    provider: { yahoo: yahoo ?? t, twelve: (yahoo ?? t).replace(/-/g, ".") },
   });
 
 const coin = (t: string, name: string, kraken: string, base: number) =>
@@ -73,7 +74,7 @@ const fx = (
 ) =>
   make(`FX:${pair}`, `${pair.slice(0, 3)}/${pair.slice(3)}`, name, "forex", exchange, quote, base, {
     sector,
-    provider: { yahoo: `${pair}=X` },
+    provider: { yahoo: `${pair}=X`, twelve: `${pair.slice(0, 3)}/${pair.slice(3)}` },
     decimals: quote === "JPY" || pair.endsWith("INR") ? 3 : 5,
     qtyStep: 1000,
   });
@@ -86,10 +87,10 @@ const fxCross = (pair: string, name: string, quote: QuoteCurrency, base: number)
 };
 export const CROSS_SPREAD_MULT = 1.75;
 
-const comm = (t: string, name: string, yahoo: string, base: number) =>
+const comm = (t: string, name: string, yahoo: string, base: number, twelve?: string) =>
   make(`COMEX:${t}`, t, name, "commodity", "COMEX", "USD", base, {
     sector: "Commodities",
-    provider: { yahoo },
+    provider: { yahoo, ...(twelve ? { twelve } : {}) },
     decimals: 2,
   });
 
@@ -247,8 +248,8 @@ export const INSTRUMENTS: Instrument[] = [
   fx("JPYINR", "Japanese Yen / Indian Rupee", "INR", 0.57, "NSE-CDS"),
 
   // Commodities (futures prices)
-  comm("GOLD", "Gold", "GC=F", 4200),
-  comm("SILVER", "Silver", "SI=F", 52),
+  comm("GOLD", "Gold", "GC=F", 4200, "XAU/USD"),
+  comm("SILVER", "Silver", "SI=F", 52, "XAG/USD"),
   comm("CRUDEOIL", "Crude Oil WTI", "CL=F", 58),
   comm("BRENT", "Brent Crude Oil", "BZ=F", 62),
   comm("NATGAS", "Natural Gas", "NG=F", 4.5),

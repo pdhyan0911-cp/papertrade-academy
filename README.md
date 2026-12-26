@@ -14,7 +14,7 @@ A free paper-trading simulator and trading course for beginners. Virtual money o
 
 ## What is not built
 
-Dividends and stock splits, circuit limits, auctions, partial fills, order-book depth, weekly option expiries, exchange SPAN margin, automatic margin calls, real lot sizes, holidays for forex and commodities, Indian holidays for 2027 (NSE has not published them), free-text social features. The explanations are fixed rules, not an AI. Hindi covers the interface only; lessons and legal pages are English. The Yahoo price feed is unofficial and untested here, and may not be licensed for redistribution. Prices fall back to labelled demo data when a feed fails.
+Dividends and stock splits, circuit limits, auctions, partial fills, order-book depth, weekly option expiries, exchange SPAN margin, automatic margin calls, real lot sizes, holidays for forex and commodities, Indian holidays for 2027 (NSE has not published them), free-text social features. The explanations are fixed rules, not an AI. Hindi covers the interface only; lessons and legal pages are English. Prices fall back to labelled demo data when a feed fails (see "Price data").
 
 ## Run it on your computer (no accounts needed)
 
@@ -49,6 +49,16 @@ npm run typecheck && npm run lint && npm test && npm run build
   2. Vercel's free Hobby plan is for non-commercial use, and ads are commercial. Ads need Vercel Pro (about $20 a month) or another host that allows them.
   3. New sites are often refused for "low value content" or for being too new. There is no guarantee, and a small site earns very little. Reapply after improving the site, no sooner than the weeks Google suggests.
   When approved: set `NEXT_PUBLIC_ADSENSE_CLIENT` to your `ca-pub-...` ID in Vercel and redeploy. That adds the verification tag, serves `/ads.txt`, loads ads only on lessons, pattern pages and market guides (never the terminal, sign-in or legal pages) and switches on the ad section of the privacy policy. In AdSense, Privacy and messaging, turn on Google's free consent message for the EEA, UK and Switzerland.
+
+## Price data
+
+| Market | Source | Notes |
+|---|---|---|
+| Crypto | Kraken public API | Real, 2 minutes delayed, no key |
+| US stocks, ETFs, forex | Twelve Data free plan | Needs `TWELVEDATA_API_KEY`. 8 requests a minute, 800 a day, personal non-commercial use. Answers are cached for minutes. Gold and silver are tried and may be refused by the plan. |
+| Indian stocks, indices, other commodities | none that works | Yahoo's unofficial feed answers HTTP 429 to Vercel and GitHub servers, so these show labelled demo data. It may work from a home connection. Real NSE data is a paid product. |
+
+`/api/health` shows the last error of each real feed. Before adding a paid feed, check its licence allows showing prices on a public site.
 
 ## Known limits
 

@@ -85,7 +85,7 @@ export default function PrivacyPage() {
         <li>Vercel hosts the website and keeps server logs.</li>
         <li>Google handles sign-in only if you choose to sign in with Google.</li>
         <li>
-          Kraken and Yahoo Finance supply market prices. Our server requests those prices, not your browser, so these providers do not receive your IP address or account details.
+          Kraken, Twelve Data and Yahoo Finance supply market prices. Our server requests those prices, not your browser, so these providers do not receive your IP address or account details.
         </li>
       </ul>
       <p>

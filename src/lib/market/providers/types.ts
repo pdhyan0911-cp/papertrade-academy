@@ -29,3 +29,15 @@ export async function fetchJson(url: string, timeoutMs = 6000, headers: Record<s
     clearTimeout(timer);
   }
 }
+
+/**
+ * A provider declined this request for a reason that is not a fault of the provider:
+ * a rate limit, a spent daily budget, or a symbol the plan does not cover.
+ * The service moves on to the next provider without counting it against the provider's health.
+ */
+export class FeedSkip extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FeedSkip";
+  }
+}

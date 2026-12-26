@@ -24,7 +24,7 @@ export interface Instrument {
   exchange: Exchange;
   quoteCurrency: QuoteCurrency;
   sector?: string;
-  provider: { yahoo?: string; kraken?: string };
+  provider: { yahoo?: string; kraken?: string; twelve?: string };
   /** Starting level for the labelled demo-data generator only. */
   demoBase: number;
   tradable: boolean;
@@ -61,7 +61,7 @@ export interface Candle {
   volume: number;
 }
 
-export type DataSource = "kraken" | "yahoo" | "demo";
+export type DataSource = "kraken" | "twelvedata" | "yahoo" | "demo";
 
 export interface Quote {
   symbol: string;

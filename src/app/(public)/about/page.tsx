@@ -32,9 +32,10 @@ export default function AboutPage() {
 
       <h2>Where the prices come from</h2>
       <p>
-        Prices are fetched from public market data sources and shown with a delay: 2 minutes for crypto and 15 minutes for everything else. Crypto prices come from
-        Kraken and most other prices from Yahoo Finance. If a source is unavailable, the terminal switches to demo data, which is generated and does not follow the
-        real market. It is always labelled &ldquo;Demo data&rdquo; on screen.
+        Prices are shown with a delay: 2 minutes for crypto and 15 minutes for everything else. Crypto prices come from Kraken. US stocks, ETFs and forex come
+        from Twelve Data, whose free plan has a daily request limit, so a chart can switch to demo data when that limit is reached and back again later. Indian
+        stocks, stock indices and most commodities have no free live source yet and show demo data. Demo data is generated and does not follow the real market.
+        It is always labelled &ldquo;Demo data&rdquo; on screen.
       </p>
 
       <h2>Known limits</h2>
