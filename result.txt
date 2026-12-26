@@ -1,0 +1,11 @@
+Sat Dec 26 15:46:09 UTC 2026
+yahoo query1 AAPL -> HTTP 429, 19 bytes
+yahoo query1 RELIANCE.NS -> HTTP 429, 19 bytes
+yahoo query1 EURUSD=X -> HTTP 429, 19 bytes
+yahoo query1 GC=F -> HTTP 429, 19 bytes
+yahoo query2 AAPL -> HTTP 429, 19 bytes
+yahoo query2 RELIANCE.NS -> HTTP 429, 19 bytes
+yahoo query2 EURUSD=X -> HTTP 429, 19 bytes
+yahoo query2 GC=F -> HTTP 429, 19 bytes
+stooq daily AAPL -> HTTP 200, 796 bytes: <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="no
+stooq 5min AAPL -> HTTP 200, 796 bytes: <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="no
