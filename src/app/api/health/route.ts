@@ -1,7 +1,7 @@
 import { json } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import { supabaseConfigured } from "@/lib/auth/config";
-import { dataMode } from "@/lib/market/service";
+import { dataMode, providerHealth } from "@/lib/market/service";
 import { isCovered } from "@/lib/market/holidays";
 
 /** Public status check. Reveals nothing secret: only whether the database answers and the data mode. */
@@ -20,5 +20,5 @@ export async function GET() {
   // False means the built-in holiday lists do not cover the current year yet, so holidays are not enforced.
   const today = new Date().toISOString().slice(0, 10);
   const holidayCalendars = { india: isCovered("IN", today), us: isCovered("US", today) };
-  return json({ ok: database, database, marketData: dataMode(), accountDeletion, holidayCalendars }, { status: database ? 200 : 503 });
+  return json({ ok: database, database, marketData: dataMode(), providers: providerHealth(), accountDeletion, holidayCalendars }, { status: database ? 200 : 503 });
 }

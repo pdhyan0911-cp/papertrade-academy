@@ -36,9 +36,20 @@ type State = {
   cache: Map<string, Entry<unknown>>;
   inflight: Map<string, Promise<unknown>>;
   breaker: Map<string, { fails: number; until: number }>;
+  health: Map<string, { ok: boolean; at: number; error?: string }>;
 };
 const g = globalThis as unknown as { __ptMarket?: State };
-const state: State = (g.__ptMarket ??= { cache: new Map(), inflight: new Map(), breaker: new Map() });
+const state: State = (g.__ptMarket ??= { cache: new Map(), inflight: new Map(), breaker: new Map(), health: new Map() });
+state.health ??= new Map();
+
+/** Last result per real data provider, for the health page. Messages hold no secrets (HTTP status and host only). */
+export function providerHealth(): Record<string, { ok: boolean; secondsAgo: number; error?: string }> {
+  const out: Record<string, { ok: boolean; secondsAgo: number; error?: string }> = {};
+  for (const [name, h] of state.health) {
+    out[name] = { ok: h.ok, secondsAgo: Math.round((Date.now() - h.at) / 1000), ...(h.error ? { error: h.error } : {}) };
+  }
+  return out;
+}
 
 /** Shared cache with in-flight de-duplication. Serves stale data if a refresh fails. */
 async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
@@ -104,11 +115,19 @@ async function withProviders<T>(
     }
     try {
       const value = await run(p);
-      if (isReal) recordOk(p.name);
+      if (isReal) {
+        recordOk(p.name);
+        state.health.set(p.name, { ok: true, at: Date.now() });
+      }
       return { value, source: p.name };
     } catch (err) {
       lastErr = err;
-      if (isReal) recordFail(p.name);
+      if (isReal) {
+        recordFail(p.name);
+        const message = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+        state.health.set(p.name, { ok: false, at: Date.now(), error: message });
+        console.warn(`[market] ${p.name} failed for ${inst.symbol}: ${message}`);
+      }
     }
   }
   throw lastErr;
