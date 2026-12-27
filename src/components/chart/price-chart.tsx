@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useT, type MsgKey } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { noLiveFeed } from "@/lib/market/feeds";
+import { getInstrument } from "@/lib/market/instruments";
 import type { Candle, DataSource, Interval } from "@/lib/market/types";
 import { ChartController, DRAWING_COLORS, type Legend } from "./controller";
 import { TOOL_ICON, icons } from "./icons";
@@ -102,6 +104,7 @@ export function PriceChart({
     (list: Drawing[]) => updateLayout((l) => ({ ...l, drawings: { ...l.drawings, [symbol]: list.slice(0, MAX_DRAWINGS_PER_SYMBOL) } })),
     [symbol],
   );
+  const chartInst = useMemo(() => getInstrument(symbol), [symbol]);
   const dataKey = `${symbol}|${interval}`;
   const candles = result?.key === dataKey ? result.candles : null;
   const meta = result?.key === dataKey ? result.meta : null;
@@ -402,7 +405,7 @@ export function PriceChart({
           {meta && (
             <div className="pointer-events-none absolute right-16 top-1.5 z-10">
               <span className="num rounded border border-amber/60 bg-panel/90 px-1.5 py-0.5 text-[11px] font-medium text-amber">
-                {meta.source === "demo" ? t("chart.badge.demo") : t("chart.badge.delayed", { n: meta.delayMin })}
+                {meta.source === "demo" ? t(chartInst && noLiveFeed(chartInst) ? "chart.badge.demo.nofeed" : "chart.badge.demo") : t("chart.badge.delayed", { n: meta.delayMin })}
               </span>
             </div>
           )}

@@ -7,6 +7,7 @@ import { formatPrice } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { HEADER_INDICES, getInstrument } from "@/lib/market/instruments";
 import { exchangeTimeZone } from "@/lib/market/hours";
+import { noLiveFeed } from "@/lib/market/feeds";
 import type { OrderRow, Portfolio, PositionView, TradeRow } from "@/lib/engine/types";
 import type { Quote, WalletCurrency } from "@/lib/market/types";
 import { apiSend } from "./api-client";
@@ -152,7 +153,7 @@ export function Terminal({ displayName, currency }: Props) {
                   <span className="num font-medium">{quote ? formatPrice(quote.price, inst.decimals) : "–"}</span>
                   {quote && <PctDelta value={quote.changePct} arrow />}
                   {quote && !quote.marketOpen && <Tag>{quote.marketNote ? t("term.holiday", { name: quote.marketNote }) : t("term.closed")}</Tag>}
-                  {quote && (quote.source === "demo" ? <Tag tone="amber">{t("term.demo")}</Tag> : <Tag>{t("term.delayed", { n: quote.delayMin })}</Tag>)}
+                  {quote && (quote.source === "demo" ? <Tag tone="amber">{t(noLiveFeed(inst) ? "term.demo.nofeed" : "term.demo")}</Tag> : <Tag>{t("term.delayed", { n: quote.delayMin })}</Tag>)}
                 </div>
               </div>
               <div className="ml-auto flex items-center gap-1.5">

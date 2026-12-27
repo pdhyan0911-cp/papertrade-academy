@@ -7,6 +7,7 @@ import { useT, type MsgKey } from "@/lib/i18n";
 import { CLASS_RULES, leverageFor, productsFor, type OrderType, type Product, type Side } from "@/lib/engine/rules";
 import { expiryLabel, marginPerUnit } from "@/lib/market/derivatives";
 import { getInstrument } from "@/lib/market/instruments";
+import { noLiveFeed } from "@/lib/market/feeds";
 import type { Quote } from "@/lib/market/types";
 import { apiSend } from "./api-client";
 import { usePolled } from "./use-polled";
@@ -207,7 +208,7 @@ export function OrderTicket({ symbol, side: initialSide, onClose, onPlaced }: Pr
           {deriv && <li>{t("term.ticket.deriv.expiry", { date: expiryLabel(deriv.expiry) })}</li>}
           {deriv && (deriv.kind === "future" || side === "sell") && <li className="text-amber">{t("term.ticket.deriv.risk")}</li>}
           {lev > 1 && <li>{t("term.ticket.leverage", { n: CLASS_RULES[inst.class].leverage })}</li>}
-          {quote && quote.source === "demo" ? <li>{t("term.ticket.demo")}</li> : quote ? <li>{t("term.ticket.delayed", { n: quote.delayMin })}</li> : null}
+          {quote && quote.source === "demo" ? <li>{t(noLiveFeed(inst) ? "term.ticket.demo.nofeed" : "term.ticket.demo")}</li> : quote ? <li>{t("term.ticket.delayed", { n: quote.delayMin })}</li> : null}
           {quote && !quote.marketOpen && <li className="text-amber">{quote.marketNote ? `${t("term.holiday", { name: quote.marketNote })}. ` : ""}{t("term.ticket.closedNote")}</li>}
           {quote && quote.marketOpen && quote.marketNote && <li className="text-amber">{quote.marketNote}</li>}
         </ul>
