@@ -1,22 +1,16 @@
-# Calls the site every 5 minutes so that things which should happen while nobody is
-# logged in still happen: limit and stop orders fill, leveraged positions are closed
-# before the market closes, and price alerts fire.
+# Calls the site once, by hand (Actions tab, Run workflow). The regular 5-minute schedule now runs
+# inside the Supabase database instead: see supabase/scheduler.sql. GitHub delays scheduled jobs,
+# switches them off after 60 days without repository activity, and needs two secrets to be set.
 #
-# Setup (in the GitHub repo: Settings, Secrets and variables, Actions, New repository secret):
-#   SITE_URL     the site address with no trailing slash, e.g. https://papertrade-academy.vercel.app
-#   CRON_SECRET  the same value you set as CRON_SECRET in Vercel (16+ characters)
-#
-# Cost: GitHub-hosted runners are free for PUBLIC repositories. A PRIVATE repository on the
-# free plan gets 2,000 minutes a month and this job bills at least one minute per run, so
-# change the schedule below to "*/30 * * * *" if the repository is private.
-#
-# GitHub switches scheduled jobs off after 60 days without any repository activity.
-# If that happens, push any commit or press "Enable workflow" on the Actions tab.
+# To use this workflow instead, add the schedule back under "on:" as
+#   schedule:
+#     - cron: "*/5 * * * *"
+# and add these repository secrets (Settings, Secrets and variables, Actions):
+#   SITE_URL     the site address with no trailing slash
+#   CRON_SECRET  the same value as CRON_SECRET in Vercel (16+ characters)
 name: Scheduler
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions: {}

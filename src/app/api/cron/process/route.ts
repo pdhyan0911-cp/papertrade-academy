@@ -15,7 +15,7 @@ function authorised(request: Request): boolean {
 }
 
 /**
- * Called every few minutes by the scheduler (a GitHub Actions workflow). It fills pending
+ * Called every 5 minutes by the scheduler (a pg_cron job in Supabase, see supabase/scheduler.sql). It fills pending
  * orders that triggered while nobody was online and squares off leveraged equity positions
  * shortly before the close, settles expired options and futures, saves the final standings of finished contests, and checks price alerts. Guarded by CRON_SECRET.
  */
